@@ -1,0 +1,32 @@
+/* RECOVERY identity, shared by public pages and staff tools. */
+:root {
+  --recovery-navy: #071d36;
+  --recovery-gold: #f3b63f;
+  --recovery-gold-hover: #ffd476;
+  --recovery-gold-ink: #80530a;
+  --recovery-gold-tint: #fff5df;
+  --recovery-accent: var(--recovery-gold-ink);
+}
+
+:where(.hero, .feature, .story, .entity, .condition, .bridge, .dark, .closing,
+  .process, .tracking, .cta, .research, .place, .section-visual, .result,
+  .price-card.trial, .four-card:nth-child(2n), .protocol-card:nth-child(2n),
+  .mobile-bar, footer, header:has(.home-link), .metric) {
+  --recovery-accent: var(--recovery-gold);
+}
+
+:where(.process .section-visual) {
+  --recovery-accent: var(--recovery-gold-ink);
+}
+
+.mobile-bar a:last-child,
+.about-actions .body-check-link:first-child span:first-child,
+.price.trial b,
+.price.trial p {
+  color: var(--recovery-navy);
+}
+
+:where(a, button, input, select, summary):focus-visible {
+  outline: 2px solid var(--recovery-accent);
+  outline-offset: 3px;
+}
