@@ -10,7 +10,7 @@ const weekControls=document.createElement('div');weekControls.className='week-co
 const won=n=>new Intl.NumberFormat('ko-KR',{style:'currency',currency:'KRW',maximumFractionDigits:0}).format(Math.round(n||0));
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(new Date());
-$('tab-dashboard').textContent=Number(today().slice(5,7))+'월 현황';
+$('tab-dashboard').textContent=Number(($('month').value||today()).slice(5,7))+'월 현황';
 $('annual-year').innerHTML=Array.from({length:51},(_,i)=>2020+i).map(year=>'<option value="'+year+'">'+year+'년</option>').join('');$('annual-year').value=today().slice(0,4);
 const monthRange=()=>{const start=$('month').value+'-01',d=new Date(start+'T12:00:00');d.setMonth(d.getMonth()+1);return [start,new Intl.DateTimeFormat('en-CA').format(d)]};
 const inMonth=(date,start,end)=>date&&date>=start&&date<end;
@@ -18,8 +18,9 @@ const net=e=>e.payment_method==='card'?Number(e.price)/1.1:e.payment_method==='c
 const staffEmail=id=>id.toLowerCase()+'@staff.motivegym.co.kr';
 async function accountAction(body){
  const {data,error}=await db.functions.invoke('trainer-accounts',{body});
- if(error){let detail;try{detail=await error.context?.json()}catch{}throw new Error(detail?.error||error.message||'계정 처리 실패')}
+ if(error){if(error.name==='FunctionsFetchError')throw new Error('계정 서버 연결 실패. 도메인 허용 설정과 네트워크를 확인해 주세요.');let detail;try{detail=await error.context?.json()}catch{}throw new Error(detail?.error||error.message||'계정 처리 실패')}
  if(data?.error)throw new Error(data.error);
+ if(body.action==='status'?typeof data?.mustChange!=='boolean':data?.ok!==true)throw new Error('계정 서버 응답을 확인하지 못했습니다.');
  return data;
 }
 function confirmAccountReset(name){
@@ -65,7 +66,29 @@ const isSelectedMonthDate=date=>String(date).slice(0,7)===selectedMonth();
 const isArchived=(date,trainerId)=>monthlyArchives.some(x=>x.month.slice(0,7)===String(date).slice(0,7)&&x.trainer_id===trainerId);
 const isDayFixed=(date,trainerId)=>dailyConfirmations.some(x=>x.session_date===date&&x.trainer_id===trainerId);
 const lessonLocked=(date,trainerId)=>isClosed(date)||isDayFixed(date,trainerId)||isArchived(date,trainerId)||(!admin&&(isPastMonth(date)||selectedMonth()!==today().slice(0,7)));
-const message=s=>$('msg').textContent=s;
+const message=s=>{
+ const inSettings=!$('app').classList.contains('hidden')&&!$('trainers-panel').classList.contains('hidden');
+ $('msg').textContent=inSettings?'':s;
+ if(inSettings)$('trainer-feedback').textContent=s;
+};
+const requestedRole=new URLSearchParams(location.search).get('role');
+const roleLabel=role=>role==='admin'?'관리자':'트레이너';
+if(requestedRole==='admin')document.querySelector('label[for="email"]').textContent='관리자 이메일 또는 아이디';
+if(requestedRole==='trainer')document.querySelector('label[for="email"]').textContent='트레이너 로그인 아이디';
+$('switch-role').onclick=async()=>{
+ const {error}=await db.auth.signOut({scope:'local'});
+ if(error){message('로그아웃에 실패했습니다. 다시 시도해 주세요.');return}
+ location.reload();
+};
+$('check-accounts').onclick=async ev=>{
+ const btn=ev.currentTarget;btn.disabled=true;
+ const status=$('accounts-status');status.textContent='연결 확인 중…';
+ try{
+ const {error}=await db.functions.invoke('trainer-accounts',{body:{action:'status'}});
+ const detail=await error?.context?.json?.();
+ status.textContent=error?.context?.status===403&&detail?.error==='트레이너 계정만 사용할 수 있습니다.'?'계정 서버 연결 정상 · 관리자 인증 확인':detail?.error||'계정 서버에 연결할 수 없습니다. 도메인 허용 설정과 네트워크를 확인해 주세요.';
+ }catch{status.textContent='계정 서버 응답을 확인할 수 없습니다.'}finally{btn.disabled=false}
+};
 const availableEnrollment=e=>e.status!=='refunded'&&!e.removed_at;
 const isActiveTrainer=id=>trainers.some(t=>t.id===id&&t.active);
 const usedSessions=e=>sessions.filter(s=>s.enrollment_id===e.id).reduce((n,s)=>n+Number(s.quantity),0);
@@ -332,6 +355,9 @@ function profitForMonth(month){
  const breakEvenSales=contributionRate>0?fixedCost/contributionRate:null;
  return {month,revenue,sessionPay,basePay,rent,management,other,totalCost,profit,margin:revenue?profit/revenue*100:null,payoutRate,breakEvenSales,remaining:breakEvenSales===null?null:Math.max(0,breakEvenSales-revenue),sessionCount:monthSessions.reduce((sum,row)=>sum+Number(row.quantity||0),0)};
 }
+const expenseDrafts=new Map();
+const expenseKeys=['expense-rent','expense-management','expense-other'];
+for(const key of expenseKeys)$(key).oninput=()=>{expenseDrafts.set($('profit-month').value,expenseKeys.map(k=>$(k).value));$('expense-status').textContent='저장 전입니다. 운영비 저장을 눌러 주세요.'};
 function renderProfit(){
  if(!admin)return;
  const month=$('profit-month').value||today().slice(0,7),result=profitForMonth(month),expense=operatingExpenses.find(row=>row.month?.slice(0,7)===month);
@@ -347,6 +373,7 @@ function renderProfit(){
  $('expense-management').value=Number(expense?.management_fee||0);
  $('expense-other').value=Number(expense?.other_cost||0);
  $('expense-status').textContent=expense?'저장된 '+Number(month.slice(5))+'월 운영비를 표시합니다.':'아직 저장된 운영비가 없습니다.';
+ if(expenseDrafts.has(month)){expenseDrafts.get(month).forEach((v,i)=>$(expenseKeys[i]).value=v);$('expense-status').textContent='저장하지 않은 운영비가 있습니다.'}
  $('detail-revenue').textContent=won(result.revenue);
  $('detail-session-pay').textContent=won(result.sessionPay);
  $('detail-base-pay').textContent=won(result.basePay);
@@ -390,7 +417,8 @@ function renderAnnual(){
  $('annual-months').innerHTML=months.map(row=>'<tr><th scope="row">'+Number(row.key.slice(5))+'월</th><td>'+row.registered+'건</td><td>'+row.first+'건</td><td>'+row.renewal+'건</td><td>'+row.ended+'건</td><td>'+won(row.refundAmount)+' · '+row.refunds+'건</td><td>'+won(row.sales)+'</td></tr>').join('');
 }
 function render(){
- $('tab-dashboard').textContent=Number(today().slice(5,7))+'월 현황';
+ if(!$('month').value)$('month').value=today().slice(0,7);
+ $('tab-dashboard').textContent=Number(($('month').value||today()).slice(5,7))+'월 현황';
  if(!admin)$('month').value=$('week-year').value+'-'+String($('week-month').value).padStart(2,'0');
  const [start,end]=monthRange(),monthly=enrollments.filter(e=>inMonth(e.registered_at,start,end)),refunded=enrollments.filter(e=>inMonth(e.refunded_at,start,end)),completed=sessions.filter(s=>inMonth(s.session_date,start,end));
  if(!admin&&ownTrainer){
@@ -410,7 +438,9 @@ function render(){
   $('rate').textContent=monthly.length?Math.round(100*renew/monthly.length)+'%':'0%';
   $('summary').innerHTML=trainers.filter(t=>t.active||monthly.some(e=>e.trainer_id===t.id)||refunded.some(e=>e.trainer_id===t.id)||completed.some(s=>s.trainer_id===t.id)).map(t=>{let es=monthly.filter(e=>e.trainer_id===t.id),rs=refunded.filter(e=>e.trainer_id===t.id),ss=completed.filter(s=>s.trainer_id===t.id),noShow=ss.filter(s=>s.attendance_status==='no_show').reduce((n,s)=>n+Number(s.quantity),0),service=ss.filter(s=>s.session_type==='service').length,commission=ss.reduce((n,s)=>n+Number(s.payout_amount),0);return '<tr><td>'+esc(t.name)+'</td><td>'+won(es.reduce((n,e)=>n+Number(e.price),0)-rs.reduce((n,e)=>n+Number(e.refund_amount||0),0))+'</td><td>'+ss.reduce((n,s)=>n+Number(s.quantity),0)+'회'+(noShow?' · NOSHOW '+noShow+'회':'')+(service?' · 서비스 '+service+'회':'')+'</td><td>'+won(commission+Number(t.base_salary))+'</td><td>'+(es.length?Math.round(100*es.filter(e=>e.is_renewal).length/es.length):0)+'%</td></tr>'}).join('')||'<tr><td colspan="5">트레이너 없음</td></tr>';
   renderMemberFiles();
+  const drafts=[...$('trainer-list').querySelectorAll('[data-dirty]')].map(el=>{const key=['share','base','hire','initial'].find(k=>k in el.dataset);return [key,el.dataset[key],el.value]});
   $('trainer-list').innerHTML=trainers.filter(t=>t.active).map(t=>'<tr><td>'+esc(t.name)+'</td><td>'+esc(t.login_id)+'</td><td><input aria-label="'+esc(t.name)+' 근무 시작일" type="date" value="'+(t.hire_date||'')+'" data-hire="'+t.id+'"></td><td>'+(t.auth_user_id?(t.password_change_required?'비밀번호 변경 필요':'발급 완료'):'미발급')+'</td><td><input aria-label="'+esc(t.name)+' 초기화 비밀번호" type="password" minlength="6" maxlength="72" value="111111" data-initial="'+t.id+'"></td><td><input aria-label="'+esc(t.name)+' 정산 비율" type="number" min="0" max="100" value="'+Math.round(Number(t.share_rate)*100)+'" data-share="'+t.id+'"></td><td><input aria-label="'+esc(t.name)+' 기본급" type="number" min="0" value="'+Number(t.base_salary)+'" data-base="'+t.id+'"></td><td>'+('사용')+'</td><td><button class="small secondary" data-reset-trainer="'+t.id+'">계정 초기화</button> <button class="small" data-save-trainer="'+t.id+'">저장</button> <button class="small secondary" data-trainer-id="'+t.id+'">'+('삭제')+'</button></td></tr>').join('');
+  for(const [key,id,value] of drafts){const el=$('trainer-list').querySelector('[data-'+key+'="'+id+'"]');if(el){el.value=value;el.dataset.dirty='true'}}
   const current=today().slice(0,7)+'-01',currentEnd=dateText(new Date(Number(current.slice(0,4)),Number(current.slice(5,7)),1,12));
   renderRenewalCharts(current);
   renderEvaluationChart(current,currentEnd);
@@ -420,31 +450,52 @@ function render(){
  }
  const allowed=enrollments.filter(e=>availableEnrollment(e)&&isActiveTrainer(e.trainer_id)&&(admin||e.trainer_id===ownTrainer?.id)&&e.payment_method);
  const enrollmentOptions='<option value="">선택하세요</option>'+allowed.filter(e=>e.trainer_id).map(e=>{const used=sessions.filter(s=>s.enrollment_id===e.id).reduce((n,s)=>n+Number(s.quantity),0),next=used+1;return '<option value="'+e.id+'" '+(next>e.session_count?'disabled':'')+'>'+esc(e.member_name)+' · '+next+'/'+e.session_count+(next>e.session_count?' (완료)':'')+'</option>'}).join('');$('session-enrollment').innerHTML=enrollmentOptions;$('schedule-member').innerHTML=enrollmentOptions;
- $('trainer').innerHTML='<option value="">선택하세요</option>'+trainers.filter(t=>t.active).map(t=>'<option value="'+t.id+'">'+esc(t.name)+'</option>').join('');
+ const selectedTrainer=$('trainer').value;
+ $('trainer').innerHTML='<option value="">선택하세요</option>'+trainers.filter(t=>t.active||(editingEnrollmentId&&String(t.id)===selectedTrainer)).map(t=>'<option value="'+t.id+'">'+esc(t.name)+'</option>').join('');
+ if(selectedTrainer)$('trainer').value=selectedTrainer;
  const own=admin?completed:completed.filter(s=>s.trainer_id===ownTrainer?.id),todayRows=own.filter(s=>s.session_date===today()),trainer=admin?null:trainers.find(t=>t.id===ownTrainer?.id),monthlyPay=own.reduce((n,s)=>n+Number(s.payout_amount),0)+(trainer?Number(trainer.base_salary):0);
  const totalOf=rows=>rows.reduce((n,s)=>n+Number(s.quantity),0),noShowOf=rows=>totalOf(rows.filter(s=>s.attendance_status==='no_show')),serviceOf=rows=>rows.filter(s=>s.session_type==='service').length;
  $('today-count').textContent=totalOf(todayRows)+'회';$('today-date').textContent=today()+' · 실제 '+(totalOf(todayRows)-noShowOf(todayRows))+'회 · NOSHOW '+noShowOf(todayRows)+'회 · 서비스 '+serviceOf(todayRows)+'회';$('today-pay').textContent=won(todayRows.reduce((n,s)=>n+Number(s.payout_amount),0));$('month-count').textContent=totalOf(own)+'회';$('month-breakdown').textContent='실제 '+(totalOf(own)-noShowOf(own))+'회 · NOSHOW '+noShowOf(own)+'회 · 서비스 '+serviceOf(own)+'회';$('month-pay').textContent=won(monthlyPay);$('base-note').textContent=trainer&&Number(trainer.base_salary)?'기본급 '+won(trainer.base_salary)+' 포함':'수업 수당 기준';
  setTimeOptions();renderWeeklySchedule();renderDaily();renderArchive();updateProgress();
 }
-async function fetchMonthSessions(){const month=selectedMonth(),start=month+'-01',end=dateText(new Date(Number(month.slice(0,4)),Number(month.slice(5)),1,12)),rows=[];for(let offset=0;offset<100000;offset+=1000){const result=await db.from('completed_sessions').select('*').gte('session_date',start).lt('session_date',end).order('session_date',{ascending:false}).range(offset,offset+999);if(result.error)return result;rows.push(...result.data);if(result.data.length<1000)break}return {data:rows,error:null}}
+async function fetchSessions(){
+ const rows=[];
+ for(let offset=0;;offset+=1000){
+  const result=await db.from('completed_sessions').select('*').order('session_date',{ascending:false}).order('id').range(offset,offset+999);
+  if(result.error)return result;
+  rows.push(...result.data);
+  if(result.data.length<1000)return {data:rows,error:null};
+ }
+}
 async function fetchAllEnrollments(){const rows=[];for(let offset=0;;offset+=1000){const result=await db.from('member_enrollments').select('*').order('id').range(offset,offset+999);if(result.error)return result;rows.push(...result.data);if(result.data.length<1000)break}return {data:rows,error:null}}
+let loadNumber=0;
 async function load(){
- const [tr,en,se,cl,dc,ma,ex]=await Promise.all([db.from('trainers').select('*').order('sort_order'),fetchAllEnrollments(),db.from('completed_sessions').select('*').order('session_date',{ascending:false}).limit(5000),db.from('monthly_settlements').select('month'),db.from('daily_confirmations').select('session_date,trainer_id,confirmed_at').order('session_date',{ascending:false}).limit(5000),db.from('trainer_monthly_archives').select('month,trainer_id,session_count,payout_total,saved_at').order('month',{ascending:false}).limit(5000),admin?db.from('operating_expenses').select('*').order('month',{ascending:false}):Promise.resolve({data:[],error:null})]);
+ const ticket=++loadNumber;
+ const [tr,en,se,cl,dc,ma,ex]=await Promise.all([db.from('trainers').select('*').order('sort_order'),fetchAllEnrollments(),fetchSessions(),db.from('monthly_settlements').select('month'),db.from('daily_confirmations').select('session_date,trainer_id,confirmed_at').order('session_date',{ascending:false}).limit(5000),db.from('trainer_monthly_archives').select('month,trainer_id,session_count,payout_total,saved_at').order('month',{ascending:false}).limit(5000),admin?db.from('operating_expenses').select('*').order('month',{ascending:false}):Promise.resolve({data:[],error:null})]);
+ if(ticket!==loadNumber||!user)return;
  const error=tr.error||en.error||se.error||cl.error||dc.error||ma.error||ex.error;if(error){message('데이터를 불러오지 못했습니다: '+error.message);return}
- const page=await fetchMonthSessions();if(page.error){message('월별 수업을 불러오지 못했습니다: '+page.error.message);return}
- trainers=tr.data||[];enrollments=(en.data||[]).sort((a,b)=>b.registered_at.localeCompare(a.registered_at)||b.id-a.id);sessions=[...new Map([...(se.data||[]),...page.data].map(s=>[s.id,s])).values()];closedMonths=(cl.data||[]).map(x=>x.month.slice(0,7));dailyConfirmations=dc.data||[];monthlyArchives=ma.data||[];operatingExpenses=ex.data||[];ownTrainer=trainers.find(t=>t.login_id&&staffEmail(t.login_id)===user.email?.toLowerCase());
- const missing=[...new Set(page.data.map(s=>s.enrollment_id))].filter(id=>!enrollments.some(e=>e.id===id));for(let i=0;i<missing.length;i+=100){const extra=await db.from('member_enrollments').select('*').in('id',missing.slice(i,i+100));if(extra.error){message('과거 회원 정보를 불러오지 못했습니다: '+extra.error.message);return}enrollments.push(...extra.data)}
+
+ trainers=tr.data||[];enrollments=(en.data||[]).sort((a,b)=>b.registered_at.localeCompare(a.registered_at)||b.id-a.id);sessions=se.data||[];closedMonths=(cl.data||[]).map(x=>x.month.slice(0,7));dailyConfirmations=dc.data||[];monthlyArchives=ma.data||[];operatingExpenses=ex.data||[];ownTrainer=trainers.find(t=>t.login_id&&staffEmail(t.login_id)===user.email?.toLowerCase());
+
  render();
 }
 async function show(){
  const {data:{session}}=await db.auth.getSession();user=session?.user||null;
  $('password-panel').classList.add('hidden');
+ $('other-role').hidden=true;$('login-form').hidden=false;
  if(!user){document.body.classList.remove('trainer-mode');$('login').classList.remove('hidden');$('app').classList.add('hidden');return}
  admin=user.id==='99446214-0f1e-409f-a8c9-efef0ad29075';
+ const actualRole=admin?'admin':'trainer';
+ if(['admin','trainer'].includes(requestedRole)&&requestedRole!==actualRole){
+  $('app').classList.add('hidden');$('login').classList.remove('hidden');
+  $('login-form').hidden=true;$('other-role').hidden=false;
+  $('role-note').textContent='현재 '+roleLabel(actualRole)+' 계정으로 로그인되어 있습니다. '+roleLabel(requestedRole)+' 로그인은 기존 계정에서 로그아웃한 후 이용해 주세요.';
+  $('resume-role').href='?role='+actualRole;user=null;admin=false;return;
+ }
  if(!admin){
-  let state;try{state=await accountAction({action:'status'})}catch(error){await db.auth.signOut();message('계정 확인 실패: '+error.message);$('login').classList.remove('hidden');$('app').classList.add('hidden');return}
+  let state;try{state=await accountAction({action:'status'})}catch(error){await db.auth.signOut({scope:"local"});user=null;message('계정 확인 실패: '+error.message);$('login').classList.remove('hidden');$('app').classList.add('hidden');return}
   if(state.mustChange){$('login').classList.add('hidden');$('app').classList.add('hidden');$('password-panel').classList.remove('hidden');$('password-guide').textContent='초기 비밀번호로 로그인했습니다. 수업 기록을 보기 전에 새 비밀번호를 설정하세요.';$('password-cancel').classList.add('hidden');return}
-  const loginId=user.email?.toLowerCase().endsWith('@staff.motivegym.co.kr')?user.email.toLowerCase().split('@')[0]:'';const {data,error}=await db.from('trainers').select('id,name,login_id,active').eq('login_id',loginId).eq('active',true).maybeSingle();if(error||!data){await db.auth.signOut();message('등록된 직원 계정이 아닙니다. 관리자에게 계정 연결을 요청하세요.');$('login').classList.remove('hidden');$('app').classList.add('hidden');return}ownTrainer=data
+  const loginId=user.email?.toLowerCase().endsWith('@staff.motivegym.co.kr')?user.email.toLowerCase().split('@')[0]:'';const {data,error}=await db.from('trainers').select('id,name,login_id,active').eq('login_id',loginId).eq('active',true).maybeSingle();if(error||!data){await db.auth.signOut({scope:"local"});user=null;message('등록된 직원 계정이 아닙니다. 관리자에게 계정 연결을 요청하세요.');$('login').classList.remove('hidden');$('app').classList.add('hidden');return}ownTrainer=data
  }
  document.body.classList.toggle('trainer-mode',!admin);$('login').classList.add('hidden');$('app').classList.remove('hidden');$('change-password-trigger').classList.toggle('hidden',admin);$('trainer-kpis').classList.toggle('hidden',admin);document.querySelectorAll('.admin-only').forEach(el=>el.classList.toggle('hidden',!admin));$('today-count').closest('.metric').classList.toggle('hidden',!admin);$('month-count').closest('.metric').classList.toggle('hidden',!admin);$('heading').textContent=admin?'센터 관리':'수업 기록';$('who').textContent=admin?'관리자':ownTrainer.name+' 트레이너';view(admin?'dashboard':'sessions');await load();
 }
@@ -462,7 +513,7 @@ function openMemberFile(id){
 function beginMemberEdit(){
  const e=enrollments.find(x=>x.id===selectedMemberFileId);if(!e||!availableEnrollment(e))return;
  const hasLessons=sessions.some(s=>s.enrollment_id===e.id),settled=isClosed(e.registered_at),lockTerms=hasLessons||settled;
- editingEnrollmentId=e.id;$('member').value=e.member_name;$('trainer').value=e.trainer_id||'';$('registered').value=e.registered_at;$('ends').value=e.ends_at||'';$('sessions').value=e.session_count;$('contract-duration').value=e.contract_duration_minutes||'';$('price').value=e.price;$('payment').value=e.payment_method||'';$('type').value=e.is_renewal?'renewal':'new';
+ editingEnrollmentId=e.id;$('member').value=e.member_name;if(e.trainer_id&&![...$('trainer').options].some(o=>o.value===String(e.trainer_id)))$('trainer').add(new Option(e.trainer_name||'퇴사 트레이너',e.trainer_id));$('trainer').value=e.trainer_id||'';$('registered').value=e.registered_at;$('ends').value=e.ends_at||'';$('sessions').value=e.session_count;$('contract-duration').value=e.contract_duration_minutes||'';$('price').value=e.price;$('payment').value=e.payment_method||'';$('type').value=e.is_renewal?'renewal':'new';
  for(const id of ['trainer','registered','sessions','contract-duration','price','payment'])$(id).disabled=lockTerms;
  $('type').disabled=settled;$('enrollment-form').querySelector('button').textContent='수정 내역 저장';$('member-file').close();view('dashboard');$('enrollment-form').scrollIntoView({behavior:'smooth'});
  message(lockTerms?'기록이 있는 계약은 이름·종료일 등 수정 가능한 항목만 변경할 수 있습니다.':'회원 등록 내용을 수정 중입니다.');
@@ -470,12 +521,12 @@ function beginMemberEdit(){
 $('login-form').onsubmit=async ev=>{ev.preventDefault();const id=$('email').value.trim(),email=id.includes('@')?id:staffEmail(id);const {error}=await db.auth.signInWithPassword({email,password:$('password').value});$('password').value='';if(error)message('로그인 정보를 확인해 주세요.');else{message('');await show()}};
 $('change-password-trigger').onclick=()=>{$('app').classList.add('hidden');$('password-panel').classList.remove('hidden');$('password-guide').textContent='현재 비밀번호를 확인하고 새 비밀번호를 설정하세요.';$('password-cancel').classList.remove('hidden');$('password-error').textContent='';$('current-password').focus()};
 $('password-cancel').onclick=()=>{$('change-password-form').reset();$('password-panel').classList.add('hidden');$('app').classList.remove('hidden')};
-$('change-password-form').onsubmit=async ev=>{ev.preventDefault();const current=$('current-password').value,next=$('new-password').value,confirm=$('confirm-password').value;if(next!==confirm){$('password-error').textContent='새 비밀번호가 서로 다릅니다.';return}if(next.length<8||next==='111111'||next===current){$('password-error').textContent='새 비밀번호는 8자 이상이며 초기·현재 비밀번호와 달라야 합니다.';return}try{await accountAction({action:'change_password',currentPassword:current,newPassword:next})}catch(error){$('password-error').textContent=error.message;return}ev.target.reset();await db.auth.signOut();await show();message('비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인하세요.')};
-$('logout').onclick=async()=>{await db.auth.signOut();await show()};
+$('change-password-form').onsubmit=async ev=>{ev.preventDefault();const current=$('current-password').value,next=$('new-password').value,confirm=$('confirm-password').value;if(next!==confirm){$('password-error').textContent='새 비밀번호가 서로 다릅니다.';return}if(next.length<8||next==='111111'||next===current){$('password-error').textContent='새 비밀번호는 8자 이상이며 초기·현재 비밀번호와 달라야 합니다.';return}try{await accountAction({action:'change_password',currentPassword:current,newPassword:next})}catch(error){$('password-error').textContent=error.message;return}ev.target.reset();await db.auth.signOut({scope:"local"});await show();message('비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인하세요.')};
+$('logout').onclick=$('switch-role').onclick;
 for(const name of ['dashboard','profit','annual','insights','member-files','sessions','trainers','departed'])$('tab-'+name).onclick=()=>view(name);
-$('refresh').onclick=()=>load();$('month').onchange=render;$('annual-year').onchange=renderAnnual;$('profit-month').onchange=renderProfit;
-$('expense-form').onsubmit=async ev=>{ev.preventDefault();const month=$('profit-month').value,record={month:month+'-01',rent:Number($('expense-rent').value),management_fee:Number($('expense-management').value),other_cost:Number($('expense-other').value),updated_at:new Date().toISOString(),updated_by:user.id};if([record.rent,record.management_fee,record.other_cost].some(value=>!Number.isInteger(value)||value<0)){message('운영비는 0원 이상의 원 단위 금액으로 입력하세요.');return}const {error}=await db.from('operating_expenses').upsert(record,{onConflict:'month'});if(error){message('운영비 저장 실패: '+error.message);return}message(month+' 운영비를 저장했습니다.');await load()};
-$('enrollment-form').onsubmit=async ev=>{ev.preventDefault();const tid=Number($('trainer').value),trainer=trainers.find(t=>t.id===tid);if(!trainer){message('담당 트레이너를 확인하세요.');return}if($('ends').value<$('registered').value){message('종료일은 등록일 이후로 입력하세요.');return}const record={member_name:$('member').value.trim(),trainer_id:tid,trainer_name:trainer.name,registered_at:$('registered').value,ends_at:$('ends').value,session_count:Number($('sessions').value),contract_duration_minutes:Number($('contract-duration').value),price:Number($('price').value),payment_method:$('payment').value,is_renewal:$('type').value==='renewal'};const result=editingEnrollmentId?await db.from('member_enrollments').update(record).eq('id',editingEnrollmentId):await db.from('member_enrollments').insert(record);if(result.error){message('등록 저장 실패: '+result.error.message);return}editingEnrollmentId=null;ev.target.reset();for(const field of ev.target.querySelectorAll('input,select'))field.disabled=false;$('registered').value=today();ev.target.querySelector('button').textContent='등록 내역 저장';message('등록 내역을 저장했습니다.');await load()};
+$('refresh').onclick=()=>load();$('month').onchange=()=>{if(!$('month').value)$('month').value=today().slice(0,7);render()};$('annual-year').onchange=renderAnnual;$('profit-month').onchange=()=>{if(!$('profit-month').value)$('profit-month').value=today().slice(0,7);renderProfit()};
+$('expense-form').onsubmit=async ev=>{ev.preventDefault();const month=$('profit-month').value,record={month:month+'-01',rent:Number($('expense-rent').value),management_fee:Number($('expense-management').value),other_cost:Number($('expense-other').value),updated_at:new Date().toISOString(),updated_by:user.id};if([record.rent,record.management_fee,record.other_cost].some(value=>!Number.isInteger(value)||value<0)){message('운영비는 0원 이상의 원 단위 금액으로 입력하세요.');return}const {error}=await db.from('operating_expenses').upsert(record,{onConflict:'month'});if(error){message('운영비 저장 실패: '+error.message);return}expenseDrafts.delete(month);message(month+' 운영비를 저장했습니다.');await load()};
+$('enrollment-form').onsubmit=async ev=>{ev.preventDefault();const tid=Number($('trainer').value),trainer=trainers.find(t=>t.id===tid);if(!trainer){message('담당 트레이너를 확인하세요.');return}if($('ends').value<$('registered').value){message('종료일은 등록일 이후로 입력하세요.');return}const record={member_name:$('member').value.trim(),trainer_id:tid,trainer_name:trainer.name,registered_at:$('registered').value,ends_at:$('ends').value,session_count:Number($('sessions').value),contract_duration_minutes:Number($('contract-duration').value),price:Number($('price').value),payment_method:$('payment').value,is_renewal:$('type').value==='renewal'};const result=editingEnrollmentId?await db.from('member_enrollments').update(record).eq('id',editingEnrollmentId).select('id').single():await db.from('member_enrollments').insert(record);if(result.error){message('등록 저장 실패: '+result.error.message);return}editingEnrollmentId=null;ev.target.reset();for(const field of ev.target.querySelectorAll('input,select'))field.disabled=false;$('registered').value=today();ev.target.querySelector('button').textContent='등록 내역 저장';message('등록 내역을 저장했습니다.');await load()};
 $('enrollment-list').onclick=ev=>{const b=ev.target.closest('button[data-enrollment-id]');if(b)openMemberFile(Number(b.dataset.enrollmentId))};
 $('member-search').oninput=renderMemberFiles;$('show-removed').onchange=renderMemberFiles;
 $('file-close').onclick=()=>$('member-file').close();
@@ -499,9 +550,17 @@ async function confirmDay(date){if(admin||date!==today()||!isSelectedMonthDate(d
 $('daily-actions').onclick=async ev=>{const button=ev.target.closest('[data-confirm-date]');if(button)await confirmDay(button.dataset.confirmDate)};
 $('archive-month').onclick=async()=>{if(admin)return;const month=$('week-year').value+'-'+String($('week-month').value).padStart(2,'0'),rows=sessions.filter(s=>s.trainer_id===ownTrainer.id&&s.session_date.startsWith(month));if(isClosed(month)||month>today().slice(0,7)||isArchived(month,ownTrainer.id)||!rows.length||pendingLessons.some(x=>x.date.startsWith(month))||(!isPastMonth(month)&&!isClosed(month)&&rows.some(s=>!isDayFixed(s.session_date,s.trainer_id))))return;if(!window.confirm(month+' 수업 기록을 보관할까요? 저장 후에는 해당 월 기록을 수정할 수 없습니다.'))return;const {error}=await db.from('trainer_monthly_archives').insert({month:month+'-01',trainer_id:ownTrainer.id});if(error){message('월 기록 저장 실패: '+error.message);return}message(month+' 수업 기록을 보관했습니다.');await load()};
 $('session-form').onsubmit=async ev=>{ev.preventDefault();const id=Number($('session-enrollment').value),e=enrollments.find(x=>x.id===id),duration=Number($('session-duration').value),start=$('session-time').value;if(!e||!availableEnrollment(e)){message('이용 중인 등록 회원을 선택하세요.');return}if(!slotPicked){message('주간 수업 시간표에서 빈 시간 칸을 선택하세요.');return}const used=sessions.filter(s=>s.enrollment_id===id).reduce((n,s)=>n+s.quantity,0);if(used+1>e.session_count){message('등록한 수업 수를 초과합니다.');return}const {error}=await db.from('completed_sessions').insert({enrollment_id:id,trainer_id:e.trainer_id,session_date:$('session-date').value,starts_at:start,duration_minutes:duration,quantity:1});if(error){message('수업 저장 실패: '+error.message);return}slotPicked=false;$('selected-slot').textContent='시간표의 빈 칸을 선택하세요.';message('수업을 기록했습니다. '+(used+1)+'/'+e.session_count+'회 진행');await load()};
-$('trainer-form').onsubmit=async ev=>{ev.preventDefault();const id=$('trainer-email').value.trim().toLowerCase(),initial=$('trainer-initial-password').value;try{await accountAction({action:'create',name:$('trainer-name').value.trim(),loginId:id,initialPassword:initial,shareRate:Number($('trainer-share').value)/100,baseSalary:Number($('trainer-base').value)})}catch(error){message('트레이너 계정 추가 실패: '+error.message);return}ev.target.reset();message('트레이너 계정 '+id+'을 발급했습니다. 첫 로그인에서 비밀번호 변경이 필요합니다.');await load()};
-$('trainer-list').onclick=async ev=>{const reset=ev.target.closest('button[data-reset-trainer]'),save=ev.target.closest('button[data-save-trainer]'),toggle=ev.target.closest('button[data-trainer-id]');if(!reset&&!save&&!toggle)return;const id=Number(reset?.dataset.resetTrainer||save?.dataset.saveTrainer||toggle?.dataset.trainerId),t=trainers.find(x=>x.id===id);if(!t)return;if(reset){const initial=document.querySelector('[data-initial="'+id+'"]').value;if(initial.length<6){message('초기 비밀번호는 6자 이상이어야 합니다.');return}if(!await confirmAccountReset(t.name))return;try{await accountAction({action:'reset',trainerId:id,initialPassword:initial})}catch(error){message('계정 초기화 실패: '+error.message);return}message(t.name+' 계정을 발급·초기화했습니다. 첫 로그인에서 비밀번호 변경이 필요합니다.');await load();return}let dates=null;if(toggle){dates=await confirmTrainerDelete(t);if(!dates)return}const values=save?{share_rate:Number(document.querySelector('[data-share="'+id+'"]').value)/100,base_salary:Number(document.querySelector('[data-base="'+id+'"]').value),hire_date:document.querySelector('[data-hire="'+id+'"]').value||null}:{active:false,...dates};const {error}=await db.from('trainers').update(values).eq('id',id);message(error?'트레이너 변경 실패: '+error.message:(toggle?'퇴사 트레이너 페이지로 이동했습니다. 로그인과 새 회원 배정이 중지되었습니다.':'트레이너 설정을 저장했습니다.'));if(!error)await load()};
-$('departed-list').onclick=async ev=>{const button=ev.target.closest('button[data-restore-trainer]');if(!button)return;const id=Number(button.dataset.restoreTrainer),trainer=trainers.find(t=>t.id===id&&!t.active);if(!trainer)return;const {error}=await db.from('trainers').update({active:true,departed_at:null}).eq('id',id);message(error?'복구 실패: '+error.message:trainer.name+' 트레이너를 현직 목록에 복구했습니다.');if(!error)await load()};
-$('session-form').closest('.card').classList.add('hidden');$('schedule-member').closest('.field').classList.add('hidden');$('refresh').insertAdjacentHTML('afterend','<span id="settlement-state" class="note admin-only"></span><button id="finalize-month" type="button" class="admin-only secondary">급여정산 확정</button>');$('finalize-month').onclick=async()=>{const month=$('month').value;if(isClosed(month))return;if(!window.confirm(month+' 월 급여정산을 확정할까요? 확정 후에는 해당 월 수업을 추가하거나 수정할 수 없습니다.'))return;const {error}=await db.from('monthly_settlements').insert({month:month+'-01'});if(error){message('정산 확정 실패: '+error.message);return}pendingLessons=pendingLessons.filter(x=>!x.date.startsWith(month));message(month+' 월 급여정산을 확정했습니다.');await load()};$('month').value=today().slice(0,7);$('profit-month').value=today().slice(0,7);$('registered').value=today();$('session-date').value=today();$('week-start').value=weekValue(today());initializeWeekPicker();const requestedMonth=new URL(location.href).searchParams.get('month');if(/^20(?:2[0-9]|[3-6][0-9]|70)-(0[1-9]|1[0-2])$/.test(requestedMonth||'')){$('week-year').value=requestedMonth.slice(0,4);$('week-month').value=String(Number(requestedMonth.slice(5)));refreshWeekNumbers();mobileDate=$('week-number').value;$('week-start').value=weekValue(mobileDate)}setTimeOptions();show();
-setInterval(()=>{if(user&&$('password-panel').classList.contains('hidden')&&!document.activeElement?.closest('#trainer-form,#trainer-list,#enrollment-form,#member-file'))load()},15000);
+$('trainer-form').onsubmit=async ev=>{ev.preventDefault();if(!admin)return;const id=$('trainer-email').value.trim().toLowerCase(),initial=$('trainer-initial-password').value;try{await accountAction({action:'create',name:$('trainer-name').value.trim(),loginId:id,initialPassword:initial,shareRate:Number($('trainer-share').value)/100,baseSalary:Number($('trainer-base').value)})}catch(error){message('트레이너 계정 추가 실패: '+error.message);return}ev.target.reset();message('트레이너 계정 '+id+'을 발급했습니다. 첫 로그인에서 비밀번호 변경이 필요합니다.');await load()};
+$('trainer-list').oninput=ev=>{ev.target.dataset.dirty='true'};
+$('trainer-list').onclick=async ev=>{if(!admin)return;const reset=ev.target.closest('button[data-reset-trainer]'),save=ev.target.closest('button[data-save-trainer]'),toggle=ev.target.closest('button[data-trainer-id]');if(!reset&&!save&&!toggle)return;const id=Number(reset?.dataset.resetTrainer||save?.dataset.saveTrainer||toggle?.dataset.trainerId),t=trainers.find(x=>x.id===id);if(!t)return;if(reset){const initial=document.querySelector('[data-initial="'+id+'"]').value;if(initial.length<6){message('초기 비밀번호는 6자 이상이어야 합니다.');return}if(!await confirmAccountReset(t.name))return;try{await accountAction({action:'reset',trainerId:id,initialPassword:initial})}catch(error){message('계정 초기화 실패: '+error.message);return}reset.closest('tr').querySelectorAll('[data-initial]').forEach(el=>delete el.dataset.dirty);message(t.name+' 계정을 발급·초기화했습니다. 첫 로그인에서 비밀번호 변경이 필요합니다.');await load();return}let dates=null;if(toggle){dates=await confirmTrainerDelete(t);if(!dates)return}if(save){for(const el of save.closest('tr').querySelectorAll('input[type=number]')){el.required=true;if(!el.reportValidity())return}}const values=save?{share_rate:Number(document.querySelector('[data-share="'+id+'"]').value)/100,base_salary:Number(document.querySelector('[data-base="'+id+'"]').value),hire_date:document.querySelector('[data-hire="'+id+'"]').value||null}:{active:false,...dates};const {error}=await db.from('trainers').update(values).eq('id',id).select('id').single();if(!error)ev.target.closest('tr').querySelectorAll('[data-dirty]:not([data-initial])').forEach(el=>delete el.dataset.dirty);message(error?'트레이너 변경 실패: '+error.message:(toggle?'퇴사 트레이너 페이지로 이동했습니다. 로그인과 새 회원 배정이 중지되었습니다.':'트레이너 설정을 저장했습니다.'));if(!error)await load()};
+$('departed-list').onclick=async ev=>{const button=ev.target.closest('button[data-restore-trainer]');if(!button)return;const id=Number(button.dataset.restoreTrainer),trainer=trainers.find(t=>t.id===id&&!t.active);if(!trainer)return;const {error}=await db.from('trainers').update({active:true,departed_at:null}).eq('id',id).select('id').single();message(error?'복구 실패: '+error.message:trainer.name+' 트레이너를 현직 목록에 복구했습니다.');if(!error)await load()};
+$('session-form').closest('.card').classList.add('hidden');$('schedule-member').closest('.field').classList.add('hidden');$('refresh').insertAdjacentHTML('afterend','<span id="settlement-state" class="note admin-only"></span><button id="finalize-month" type="button" class="admin-only secondary">급여정산 확정</button>');$('finalize-month').onclick=async()=>{const month=$('month').value;if(isClosed(month))return;if(!window.confirm(month+' 월 급여정산을 확정할까요? 확정 후에는 해당 월 수업을 추가하거나 수정할 수 없습니다.'))return;const {error}=await db.from('monthly_settlements').insert({month:month+'-01'});if(error){message('정산 확정 실패: '+error.message);return}pendingLessons=pendingLessons.filter(x=>!x.date.startsWith(month));message(month+' 월 급여정산을 확정했습니다.');await load()};$('month').value=today().slice(0,7);$('profit-month').value=today().slice(0,7);$('registered').value=today();$('session-date').value=today();$('week-start').value=weekValue(today());initializeWeekPicker();const requestedMonth=new URL(location.href).searchParams.get('month');if(/^20(?:2[0-9]|[3-6][0-9]|70)-(0[1-9]|1[0-2])$/.test(requestedMonth||'')){$('week-year').value=requestedMonth.slice(0,4);$('week-month').value=String(Number(requestedMonth.slice(5)));refreshWeekNumbers();mobileDate=$('week-number').value;$('week-start').value=weekValue(mobileDate)}setTimeOptions();
+db.auth.onAuthStateChange((event,session)=>{
+ if(user&&(event==='SIGNED_OUT'||(event==='SIGNED_IN'&&session?.user?.id!==user.id))){
+  user=null;admin=false;$('app').classList.add('hidden');$('member-file').close();
+  if(event==='SIGNED_IN'||!document.hasFocus())location.reload();else $('login').classList.remove('hidden');
+ }
+});
+show().catch(()=>message('로그인 상태 확인에 실패했습니다. 새로고침해 주세요.'));
+setInterval(()=>{if(user&&$('trainers-panel').classList.contains('hidden')&&$('password-panel').classList.contains('hidden')&&!document.activeElement?.closest('#trainer-form,#trainer-list,#enrollment-form,#member-file'))load()},15000);
 
