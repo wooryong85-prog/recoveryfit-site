@@ -35,7 +35,7 @@
 
 img:not([src*="recovery-logo.svg"]):not([src*="recovery-signature.svg"]):not([src*="recovery-icon.svg"]),
 .exercise-picture {
-  filter: url("/assets/recovery-tones.svg#navy-white");
+  filter: grayscale(1) url("#recovery-navy-white");
 }
 
 .program-card {
@@ -57,7 +57,7 @@ img:not([src*="recovery-logo.svg"]):not([src*="recovery-signature.svg"]):not([sr
   pointer-events: none;
   background: linear-gradient(180deg, rgba(7,29,54,.48), rgba(7,29,54,.56) 42%, rgba(7,29,54,.94)),
     var(--program-photo, none) center 38% / cover no-repeat;
-  filter: url("/assets/recovery-tones.svg#navy-white");
+  filter: grayscale(1) url("#recovery-navy-white");
 }
 
 .tarot-card-inner.has-art {
@@ -72,5 +72,9 @@ img:not([src*="recovery-logo.svg"]):not([src*="recovery-signature.svg"]):not([sr
   z-index: -1;
   pointer-events: none;
   background: var(--recovery-navy) var(--tarot-art, none) center / cover no-repeat;
-  filter: url("/assets/recovery-tones.svg#navy-white");
+  filter: grayscale(1) url("#recovery-navy-white");
 }
+
+.recovery-media-definitions { position: absolute; pointer-events: none; }
+:where(a) { color: inherit; }
+::selection { background: var(--recovery-gold); color: var(--recovery-navy); }
