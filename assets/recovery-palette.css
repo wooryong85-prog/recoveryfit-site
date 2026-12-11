@@ -1,11 +1,13 @@
-/* RECOVERY identity, shared by public pages and staff tools. */
+/* RECOVERY uses navy, champagne gold, and white throughout the site. */
 :root {
   --recovery-navy: #071d36;
-  --recovery-gold: #f3b63f;
-  --recovery-gold-hover: #ffd476;
-  --recovery-gold-ink: #80530a;
-  --recovery-gold-tint: #fff5df;
-  --recovery-accent: var(--recovery-gold-ink);
+  --recovery-gold: #e5d489;
+  --recovery-white: #ffffff;
+  --recovery-gold-hover: color-mix(in srgb, var(--recovery-gold) 72%, var(--recovery-white));
+  --recovery-gold-ink: var(--recovery-navy);
+  --recovery-gold-tint: color-mix(in srgb, var(--recovery-gold) 22%, var(--recovery-white));
+  --recovery-accent: var(--recovery-navy);
+  accent-color: var(--recovery-navy);
 }
 
 :where(.hero, .feature, .story, .entity, .condition, .bridge, .dark, .closing,
@@ -16,7 +18,7 @@
 }
 
 :where(.process .section-visual) {
-  --recovery-accent: var(--recovery-gold-ink);
+  --recovery-accent: var(--recovery-navy);
 }
 
 .mobile-bar a:last-child,
@@ -29,4 +31,46 @@
 :where(a, button, input, select, summary):focus-visible {
   outline: 2px solid var(--recovery-accent);
   outline-offset: 3px;
+}
+
+img:not([src*="recovery-logo.svg"]):not([src*="recovery-signature.svg"]):not([src*="recovery-icon.svg"]),
+.exercise-picture {
+  filter: url("/assets/recovery-tones.svg#navy-white");
+}
+
+.program-card {
+  isolation: isolate;
+}
+
+.program-card::before,
+.program-card.medication::before {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  opacity: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(7,29,54,.48), rgba(7,29,54,.56) 42%, rgba(7,29,54,.94)),
+    var(--program-photo, none) center 38% / cover no-repeat;
+  filter: url("/assets/recovery-tones.svg#navy-white");
+}
+
+.tarot-card-inner.has-art {
+  position: relative;
+  isolation: isolate;
+}
+
+.tarot-card-inner.has-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--recovery-navy) var(--tarot-art, none) center / cover no-repeat;
+  filter: url("/assets/recovery-tones.svg#navy-white");
 }

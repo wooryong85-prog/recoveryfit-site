@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <filter id="navy-white" color-interpolation-filters="sRGB">
+    <feColorMatrix type="saturate" values="0"/>
+    <feComponentTransfer>
+      <feFuncR type="linear" slope=".97255" intercept=".02745"/>
+      <feFuncG type="linear" slope=".88627" intercept=".11373"/>
+      <feFuncB type="linear" slope=".78824" intercept=".21176"/>
+    </feComponentTransfer>
+  </filter>
+</svg>
