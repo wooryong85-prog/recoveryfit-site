@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1200" viewBox="0 0 960 1200" role="img" aria-labelledby="title">
+  <title id="title">RECOVERY · 오늘보다 편하게, 다시 잘 움직이게.</title>
+  <defs><linearGradient id="paper" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#eee9df"/></linearGradient></defs>
+  <rect width="960" height="1200" fill="url(#paper)"/>
+  <g transform="translate(103 310) scale(1.57)">
+  <g transform="translate(12 16) scale(.79)"><path fill="url(#g)" d="M59 63C65 24 101 4 134 10c35 6 56 31 55 59-1 17-9 29-22 38 9-10 13-22 12-36-2-25-20-47-45-53C101 10 72 30 59 63Z"/><path fill="#0b2949" d="M1 103C25 76 74 66 132 68 91 71 49 80 33 103H1ZM114 49c26-2 51 5 51 16 0 7-12 10-23 11 10-3 15-7 15-11 0-7-19-13-43-16Z"/><path fill="url(#g)" d="M49 103C68 83 99 78 128 74c15-2 27-6 30-12 1 10-14 14-29 17-21 4-32 11-40 24H49Z"/></g>
+  <text x="164" y="66" font-family="Arial,Helvetica,sans-serif" font-size="59" textLength="300" lengthAdjust="spacingAndGlyphs" font-weight="900" font-style="italic" letter-spacing="-1.6" fill="#071d36">RECOVERY</text>
+  <text x="170" y="91" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700" letter-spacing="2.35" fill="#071d36">FUNCTIONAL MOVEMENT CENTER</text>
+</g>
+  <text x="480" y="554" text-anchor="middle" font-family="Malgun Gothic,Arial,sans-serif" font-size="43" font-weight="700" fill="#071d36">오늘보다 편하게, 다시 잘 움직이게.</text>
+  <path fill="url(#g)" d="M0 1160C145 1010 462 948 728 906c156-25 190-48 150-57-18-4-48-5-83-5 46-3 84-2 99 3 57 21-49 51-174 76-253 50-500 123-650 277H0Z"/>
+</svg>
