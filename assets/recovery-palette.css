@@ -1,7 +1,7 @@
-/* RECOVERY uses navy, champagne gold, and white throughout the site. */
+/* PT3 uses navy, champagne gold, and white throughout the site. */
 :root {
-  --recovery-navy: #071d36;
-  --recovery-gold: #e5d489;
+  --recovery-navy: #101117;
+  --recovery-gold: #ffda85;
   --recovery-white: #ffffff;
   --recovery-gold-hover: color-mix(in srgb, var(--recovery-gold) 72%, var(--recovery-white));
   --recovery-gold-ink: var(--recovery-navy);

@@ -1,0 +1,1 @@
+{"name":"PT3 트레이닝 센터","short_name":"PT3","start_url":"./","display":"standalone","background_color":"#0d0e11","theme_color":"#0d0e11","lang":"ko","icons":[{"src":"./icon192.png","type":"image/png","sizes":"192x192"},{"src":"./icon512.png","type":"image/png","sizes":"512x512"}],"id":"./","scope":"./","description":"PT3 수업 예약, 운동일지, 일정과 센터 관리","categories":["health","fitness"]}

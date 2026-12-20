@@ -1,8 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="480" height="120" viewBox="0 0 480 120" role="img" aria-labelledby="title">
-  <title id="title">RECOVERY Functional Movement Center</title>
-  <defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#e5d489"/><stop offset=".54" stop-color="#e5d489"/><stop offset="1" stop-color="#e5d489"/></linearGradient></defs>
-  <rect x="1" y="1" width="478" height="118" rx="9" fill="#ffffff"/>
-  <g transform="translate(12 16) scale(.79)"><path fill="url(#g)" d="M59 63C65 24 101 4 134 10c35 6 56 31 55 59-1 17-9 29-22 38 9-10 13-22 12-36-2-25-20-47-45-53C101 10 72 30 59 63Z"/><path fill="#071d36" d="M1 103C25 76 74 66 132 68 91 71 49 80 33 103H1ZM114 49c26-2 51 5 51 16 0 7-12 10-23 11 10-3 15-7 15-11 0-7-19-13-43-16Z"/><path fill="url(#g)" d="M49 103C68 83 99 78 128 74c15-2 27-6 30-12 1 10-14 14-29 17-21 4-32 11-40 24H49Z"/></g>
-  <text x="164" y="66" font-family="Arial,Helvetica,sans-serif" font-size="59" textLength="300" lengthAdjust="spacingAndGlyphs" font-weight="900" font-style="italic" letter-spacing="-1.6" fill="#071d36">RECOVERY</text>
-  <text x="170" y="91" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700" letter-spacing="2.35" fill="#071d36">FUNCTIONAL MOVEMENT CENTER</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 108" aria-hidden="true"><defs>
+<linearGradient id="arc" x1="0" x2="1" y1=".55" y2=".45"><stop stop-color="#ff780e"/><stop offset=".17" stop-color="#ffb438"/><stop offset=".46" stop-color="#ff4166"/><stop offset=".68" stop-color="#fe19fb"/><stop offset=".85" stop-color="#ab36ff"/><stop offset="1" stop-color="#3b68ff"/></linearGradient>
+<linearGradient id="core"><stop stop-color="#fff6c4"/><stop offset=".3" stop-color="#ffcc90"/><stop offset=".6" stop-color="#ffe3fd"/><stop offset="1" stop-color="#a49bff"/></linearGradient>
+<linearGradient id="textshine" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".7" stop-color="#fffefa"/><stop offset="1" stop-color="#ffe4bf"/></linearGradient>
+<filter id="glow" x="-45%" y="-100%" width="190%" height="300%"><feGaussianBlur stdDeviation="4.2"/></filter>
+<path id="band" d="M52 91C-24 77 95 21 171 14C288 3 290 58 182 85C100 106 3 100 17 70C8 111 180 96 238 56C295 16 204 3 129 23C47 46 -6 84 81 94Z"/>
+<path id="letters" fill-rule="evenodd" d="M0 0H45C70 0 68 32 43 32H17V45H0ZM17 11V21H41Q51 21 49 15Q49 11 42 11ZM64 0H122L114 12H98V45H81V12H64ZM124 0H165C181 0 184 16 173 22C183 30 175 45 159 45H116L123 34H156C165 34 165 28 158 28H133L139 17H159C168 17 168 11 162 11H117Z"/>
+</defs><rect width="280" height="108" fill="#101117" rx="20"/>
+<g transform="rotate(-1 140 54)" fill="none" stroke="url(#arc)"><use href="#band" stroke-width="6" filter="url(#glow)"/><use href="#band" stroke-width="2.5"/>
+<path stroke="url(#core)" stroke-width="1.3" d="M61 96C-49 80 96 22 171 14C288 3 290 58 182 85C110 103 16 102 17 73"/></g>
+<g transform="translate(66 32) skewX(-20) scale(.925 1)"><use href="#letters" fill="#6b3b15" y="2.8"/><use href="#letters" fill="url(#textshine)"/></g></svg>
