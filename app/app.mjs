@@ -43,7 +43,7 @@ const shot=kind=>'<span class="shot '+kind+'" aria-hidden="true"></span>'
 const roles={desk:'직원',manager:'점장',admin:'관리자',trainer:'트레이너',member:'회원'},menus={
  admin:[['dash','대시보드','board'],['members','회원','people'],['coaches','트레이너','coach'],['schedule','전체 시간표','cal'],['finance','매출·비용','money'],['pay','급여 정산','wallet'],['chat','문의','chat'],['settings','설정','settings']],
  trainer:[['schedule','일정','cal'],['today','오늘','home'],['members','담당 회원','people'],['chat','메시지','chat'],['pay','급여','wallet']],
- member:[['home','홈','home'],['book','예약','cal'],['records','운동·식단','coach'],['chat','메시지','chat'],['profile','내 정보','user']]}
+ member:[['home','홈','home'],['records','기록','coach'],['chat','메시지','chat'],['profile','내 정보','user']]}
 menus.manager=menus.desk=[['schedule','전체 시간표','cal'],['members','회원','people']]
 const limited=()=>['desk','manager'].includes(I?.role), owner=()=>I?.role==='admin',lead=()=>owner()||I?.role==='manager'
 const offerPrice=()=>S.cfg.sale&&S.cfg.saleBegin<=S.now.date&&S.now.date<=S.cfg.saleEnd?S.cfg.price-S.cfg.sale:S.cfg.price
@@ -103,8 +103,8 @@ async function upload(f){
 // Never select an editor on navigation. A live update must not restart an IME.
 function displayShell(markup,live){
  const field=document.activeElement
- const pin=field?.closest('.tdQuick')||(field?.id==='draft'?field.closest('#compose'):field)
- if(!live||!app.contains(pin)||!pin.matches('.tdQuick')&&!['draft','search','threadFind'].includes(field?.id)){
+ const pin=$('.rcForm[data-dirty]')||field?.closest('.tdQuick,form.rcForm')||(field?.id==='draft'?field.closest('#compose'):field)
+ if(!live||!app.contains(pin)||!pin.matches('.tdQuick,form.rcForm')&&!['draft','search','threadFind'].includes(field?.id)){
   app.innerHTML=markup
   return
  }
@@ -372,10 +372,12 @@ function loginView(){
 }
 
 const unread=id=>S.msgs.filter(m=>m.dst===I.id&&!m.seen&&(!id||m.src===id)).length
-function navigate(p){
+function navigate(p,category=''){
+ if(member()&&p==='book')p='home'
+ recordDay=false
  if(p==='schedule'){spanDays=0;jumpMinute=null}
  observing=null
- periodFilter=-1;page=p;view=filter='';date=S.now.date;focus=room=oldId=reply=selected=picked=0;slot=-1;count=1;week=false;modal.close();window.scrollTo(0,0)
+ periodFilter=-1;page=p;view=category;filter='';date=S.now.date;focus=room=oldId=reply=selected=picked=0;slot=-1;count=1;week=false;modal.close();window.scrollTo(0,0)
  if(month!==S.now.date.slice(0,7)){month='';refresh().catch(err)}else {render();if(admin()&&p==='settings')refresh().catch(err)}
 }
 let periodFilter=-1,miniMonth='',collapsed=false
@@ -391,7 +393,7 @@ function openSearch(shortcut=false){
 function renderMatches(raw){
  const query=raw.toLowerCase().replace(/[\s-]/g,'')
  const match=v=>String(v).toLowerCase().replace(/[\s-]/g,'').includes(query)
- const synonyms={book:'수업 완료 취소 예약 시간',profile:'잔여 횟수 내 수업권 휴회 신발장 가격',records:'인바디 운동 식단 측정 기록',chat:'대화 상담 문의 채팅',schedule:'스케줄 일정 예약 식사 휴무 수업',members:'회원권 회원 등록 회원검색',pay:'급여 정산 월급 수당 단가',finance:'지출 손익 환불 결제 수익 매출',coaches:'트레이너 코치 강사',settings:'운영 설정 휴무 가격 정책'}
+ const synonyms={profile:'잔여 횟수 내 수업권 휴회 신발장 가격',records:'인바디 운동 식단 측정 기록',chat:'대화 상담 문의 채팅',schedule:'스케줄 일정 예약 식사 휴무 수업',members:'회원권 회원 등록 회원검색',pay:'급여 정산 월급 수당 단가',finance:'지출 손익 환불 결제 수익 매출',coaches:'트레이너 코치 강사',settings:'운영 설정 휴무 가격 정책'}
  const button=(title,desc,a,arg,icon)=>'<button type="button" class="match" data-act="'+a+'" data-arg="'+e(arg)+'">'+ic(icon)+'<span>'+e(title)+'<small>'+e(desc)+'</small></span>'+ic('next')+'</button>'
  const section=(title,items)=>items.length?'<h3>'+title+'</h3>'+items.join(''):''
  const shortcuts=menus[I.role].filter(([p,l])=>match(l+' '+(synonyms[p]||''))).map(([p,l,i])=>button(l,'메뉴','go',p,i))
@@ -400,7 +402,7 @@ function renderMatches(raw){
   if(!member())result+=section('회원',users('member').filter(m=>match(m.name+' '+(m.login||''))).slice(0,10).map(m=>button(m.name,admin()?m.login:'담당 회원','member',m.id,'user')))
   const all=S.bookings.filter(b=>match([b.date,time(b.start),find(b.member)?.name,find(b.trainer)?.name,b.status].join(' '))).sort((a,b)=>(b.status==='예약')-(a.status==='예약')||b.date.localeCompare(a.date))
   result+=section('수업',all.slice(0,8).map(b=>button(b.date+' · '+time(b.start)+'–'+time(b.end),(find(member()?b.trainer:b.member)?.name||'이전 회원')+' · '+b.status,'booking',b.id,'cal')))
-  if(member())result+=section('운동·식단 기록',S.logs.filter(v=>match([v.kind,v.date,diaryTitle(v),v.details.memo].join(' '))).slice(0,8).map(v=>button(diaryTitle(v),v.date+' · '+v.kind,'findlog',v.id,'coach')))
+  if(member())result+=section('내 기록',S.logs.filter(v=>match([v.kind,v.date,diaryTitle(v),v.details.memo].join(' '))).slice(0,8).map(v=>button(diaryTitle(v),v.date+' · '+v.kind,'findlog',v.id,'coach')))
  }
  $('#matches').innerHTML=result||empty('검색 결과가 없습니다.')
 }
@@ -444,6 +446,10 @@ function render(live=false){
   header.querySelector('[data-act=plan]').title='근무·식사 설정'
   for(const button of header.querySelectorAll('[data-act=span]'))button.setAttribute('aria-pressed',String(+button.dataset.arg===spanDays))
   setupBoard(board?.scrollTop,board?.dataset.width===String(spanDays)?board.scrollLeft:0)
+ }
+ if(member()&&page==='records'){
+  header.insertAdjacentHTML('beforeend','<div class="tcModes">'+categories.map(k=>btn(recordLabels[k],'view',k,(view||'운동')===k?'selected':'')).join('')+'</div>')
+  for(const b of header.querySelectorAll('[data-act=view]'))b.setAttribute('aria-pressed',String(b.classList.contains('selected')))
  }
  $('.content').prepend(header)
  if(['home','today','schedule','dash'].includes(page)&&!focus)header.insertAdjacentHTML('afterend',centerNotices())
@@ -570,7 +576,7 @@ function dateNav(showStrip=true){
  let p=selectedPass(),{first,last}=daysFor(p)
  const labelText=date.slice(0,4)+'년 '+(+date.slice(5,7))+'월'
  let controls='<div class="dateControls"><button type="button" class="monthSelect" data-act="calendar" aria-label="월간 달력 열기">'+ic('cal')+labelText+'<span>'+ic('next',15)+'</span></button>'+
- actions(btn('오늘','day',0,'small'),btn('','day',-1,'icon','prev',date<=first),btn('','day',1,'icon','next',date>=last))+'</div>'
+ actions(btn('오늘','day',0,'small'),btn('','day',-1,'icon','prev',date<=first),btn('','day',1,'icon','next',page==='records'?date.slice(0,7)>=last.slice(0,7):date>=last))+'</div>'
  if(!showStrip)return controls
  let begin=day(date,-10)<first?first:day(date,-10),end=day(date,14)>last?last:day(date,14)
  let dates=''
@@ -613,6 +619,7 @@ function chooseDay(d){
 }
 function changeMonthView(delta){
  const d=offsetMonth(date,delta)
+ if(page==='records'&&(d>S.now.date||d<'2000-01-01'))return
  date=d.slice(0,7)===S.now.date.slice(0,7)?S.now.date:d
  render()
 }
@@ -653,19 +660,22 @@ const statusText=b=>awaiting(b)?member()?'완료 대기':'회원 확인 대기':
 // The month shows one marker per booking. A date opens its half-hour sheet.
 let monthObserver
 function trainerMonth(){
- const first=date.slice(0,8)+'01',next=offsetMonth(first,1)
- const begin=day(first,-dow(first)),weeks=Math.ceil((dow(first)+Number(day(next,-1).slice(-2)))/7)
  const bookings=new Map()
  for(const b of S.bookings){
   if(b.trainer!==I.id||!active(b))continue
   if(!bookings.has(b.date))bookings.set(b.date,[])
   bookings.get(b.date).push(b)
  }
+ return calendarBoard(bookings,b=>'<span class="tmTag c'+b.member%4+'" title="'+time(b.start)+' '+name(b.member)+'"><time>'+time(b.start)+'</time>'+name(b.member)+'</span>')
+}
+function calendarBoard(grouped,tag,kind=''){
+ const first=date.slice(0,8)+'01',next=offsetMonth(first,1)
+ const begin=day(first,-dow(first)),weeks=Math.ceil((dow(first)+Number(day(next,-1).slice(-2)))/7)
  let cells=''
  for(let i=0;i<weeks*7;i++){
-  const d=day(begin,i),list=bookings.get(d)||[],today=d===S.now.date
-  const events=list.map(b=>'<span class="tmTag c'+b.member%4+'" title="'+time(b.start)+' '+name(b.member)+'"><time>'+time(b.start)+'</time>'+name(b.member)+'</span>').join('')
-  cells+='<button type="button" class="tmCell'+(d<first||d>=next?' tmOut':'')+'" data-act="openDay" data-arg="'+d+'" aria-label="'+full(d)+' · 수업 '+list.length+'건" '+(today?'aria-current="date"':'')+'><b>'+Number(d.slice(-2))+'</b><span class="tmEvents">'+events+'<span class="tmMore" hidden></span></span></button>'
+  const d=day(begin,i),list=grouped.get(d)||[],today=d===S.now.date
+  const off=kind&&(d>S.now.date||d<'2000-01-01')
+  cells+='<button type="button" class="tmCell'+(d<first||d>=next?' tmOut':'')+'" data-act="openDay" data-arg="'+d+'" aria-label="'+full(d)+' · '+(kind||'수업')+' '+list.length+'건" '+(today?'aria-current="date" ':'')+(off?'disabled':'')+'><b>'+Number(d.slice(-2))+'</b><span class="tmEvents">'+list.map(tag).join('')+'<span class="tmMore" hidden></span></span></button>'
  }
  return '<section class="tcBoard tmBoard"><div class="tcTools">'+dateNav(false)+'</div><div class="tmWeek">'+daysText.map(w=>'<span>'+w+'</span>').join('')+'</div><div class="tmGrid" style="--weeks:'+weeks+'">'+cells+'</div></section>'
 }
@@ -953,7 +963,7 @@ function memberInfo(id){
 }
 const passName=p=>p.kind+(p.duration?' '+p.duration+'분':'')+(p.locker?' '+p.locker:'')
 function passRows(id){
- return ps(id).map(p=>row(e(passName(p))+' '+badge(p.expires<S.now.date?'만료':p.begin>S.now.date?'시작 전':paused(p,S.now.date)?'휴회 중':p.duration?'예약 가능 '+p.left+'회':p.extended?'연장됨':'미연장'),p.begin+' ~ '+p.expires+(p.duration?'<br>전체 '+(p.qty+p.delta)+'회 · 사용 '+p.used+'회 · 예약 중 '+p.held+'회':''),lead()?btn('연장·조정','pass',p.id):'')+holdRow(p)).join('')||empty('등록한 이용권이 없습니다.')
+ return ps(id).map(p=>row(e(passName(p))+' '+badge(p.expires<S.now.date?'만료':p.begin>S.now.date?'시작 전':paused(p,S.now.date)?'휴회 중':p.duration?(member()?'잔여 ':'예약 가능 ')+p.left+'회':p.extended?'연장됨':'미연장'),p.begin+' ~ '+p.expires+(p.duration?'<br>전체 '+(p.qty+p.delta)+'회 · 사용 '+p.used+'회 · '+(member()?'수업 예정 ':'예약 중 ')+p.held+'회':''),lead()?btn('연장·조정','pass',p.id):'')+holdRow(p)).join('')||empty('등록한 이용권이 없습니다.')
 }
 function pricePanel(){
  const c=S.cfg
@@ -1185,7 +1195,7 @@ function hero(tag,title,sub,button){
  return '<div class="hero">'+shot('weights')+'<div class="heroContent"><span>'+ic('clock',17)+tag+'</span><h2>'+title+'</h2><p>'+sub+'</p>'+button+'</div></div>'
 }
 function shortcuts(){
- const entries=member()?[['예약 내역','bookingsList','','cal'],['운동일지','log','운동','coach'],['식단 기록','log','식단','cup'],['인바디','log','인바디','trend'],['메시지','go','chat','chat']]:[['오늘 일정','go','schedule','cal'],['식사 설정','plan',I.id,'cup'],['담당 회원','go','members','people'],['이번 달 급여','go','pay','wallet'],['메시지','go','chat','chat']]
+ const entries=member()?[['운동일지','recordKind','운동','coach'],['식단 기록','recordKind','식단','cup'],['인바디','recordKind','인바디','trend'],['메시지','go','chat','chat']]:[['오늘 일정','go','schedule','cal'],['식사 설정','plan',I.id,'cup'],['담당 회원','go','members','people'],['이번 달 급여','go','pay','wallet'],['메시지','go','chat','chat']]
  return '<div class="shortcuts">'+entries.map(([text,a,v,i])=>btn(text,a,v,'shortcut',i)).join('')+'</div>'
 }
 function memberTools(b){
@@ -1207,8 +1217,8 @@ function homePage(){
  const help=needsHelp(I.trainer)
  const title=b?label(b.date)+' '+time(b.start):!p.length?'수업권이 없습니다':p.every(x=>x.expires<S.now.date)?'수업권이 만료됐어요':!n?'남은 회차가 없습니다':'예정된 수업이 없습니다'
  const action=due.length?btn('수업 완료','confirmClass',b.id,'primary','done'):b?btn('수업 상세','booking',b.id,'primary','cal'):help?btn('센터 문의','room',users('admin')[0].id,'primary','chat'):btn('트레이너에게 문의','room',I.trainer,'primary','chat')
- return (help?card('담당 조정이 필요합니다','기존 예약은 유지됩니다. 수업 전 센터에 문의해 주세요.',btn('센터 문의','room',users('admin')[0].id)):'')+hero(due.length?'수업 완료 확인':b?started(b)?'수업 중':'다음 수업':'수업 안내',title,name(b?.trainer??I.trainer)+' 트레이너 · '+(due.length?b.n+'회':'예약 가능 '+n+'회'),action)+
- transferStrip()+shortcuts()+quickActions()+'<div class="homegrid">'+card('나의 이용권',passRows(I.id),btn('가격표 · 이용 안내','prices','','plain'))+card('예약 내역',upcomingTools(),go('전체 보기','book','plain'))+'</div>'
+ return (help?card('담당 조정이 필요합니다','기존 예약은 유지됩니다. 수업 전 센터에 문의해 주세요.',btn('센터 문의','room',users('admin')[0].id)):'')+hero(due.length?'수업 완료 확인':b?started(b)?'수업 중':'다음 수업':'수업 안내',title,name(b?.trainer??I.trainer)+' 트레이너 · '+(due.length?b.n+'회':'잔여 '+n+'회'),action)+
+ transferStrip()+shortcuts()+quickActions()+card('나의 이용권',passRows(I.id),btn('가격표 · 이용 안내','prices','','plain'))
 }
 function profilePage(){return transferStrip()+deviceTools()+btn('계정 및 개인정보','accountData')+btn('교체 신청 내역','transferHistory','','','cal')+btn('PT3 가격표 · 이용 안내','prices','','','wallet')+card(e(I.name)+' 회원',row(e(I.login),'담당 '+name(I.trainer)+' 트레이너',btn('센터 문의','room',users('admin')[0].id))+passRows(I.id),btn('로그아웃','logout','','','exit'))+card('이용 내역',bookingRows([...S.bookings].reverse()))}
 function todayPage(){
@@ -1217,8 +1227,7 @@ function todayPage(){
  (b?diaryLink(b.member):'')+(due.length?card('회원 확인 대기 '+due.length+'건',bookingRows(due)): '')+shortcuts()+quickActions()+pendingDiaries()+'<div class="homegrid">'+card('오늘 남은 수업 '+left.length+'건',bookingRows(left),go('일정','schedule','plain'))+card('오늘 완료',bookingRows(S.bookings.filter(b=>b.date===S.now.date&&b.status==='완료')))+'</div>'
 }
 function bookPage(){
- if(member())return card('예약 내역','<p>담당 트레이너가 일정을 등록합니다. 수업이 끝나면 수업 완료를 눌러 주세요.</p>'+upcomingTools(),btn('일정 문의','room',I.trainer,'small','chat'),'bookingHistory')+
-  card('지난 수업',bookingRows(S.bookings.filter(b=>b.status!=='예약').reverse()))
+ if(!admin())return homePage()
  let m=admin()?focus:I.id,p=pt(m),old=byId(oldId)
  if(!p.length)return card('이용 가능한 PT 수업권이 없습니다.',admin()?btn('회원 선택','reserve'):btn('센터 문의','room',users('admin')[0].id))+card('예약 내역',bookingRows(S.bookings.filter(b=>b.member===m)))
  let pass=p.find(x=>x.id===selected)||p.find(x=>x.left&&x.expires>=S.now.date)||p[0]
@@ -1267,18 +1276,18 @@ const categories=['운동','식단','인바디']
 const units={sets:'세트',reps:'회',kg:'kg',duration:'분',weight:'kg',muscle:'kg',fat:'%'}
 const measure={weight:'체중',muscle:'골격근량',fat:'체지방률'}
 // A saved day keeps its original log ID so feedback stays attached.
-const liftFields={sets:'세트',reps:'횟수',kg:'중량(kg)',duration:'시간(분)'}
+const liftFields={sets:'세트',reps:'횟수',kg:'중량(kg)'}
 function exercisesOf(l){
  const z=l.details
  if(Array.isArray(z.exercises))return z.exercises
- if(!z.title&&!Object.keys(liftFields).some(k=>z[k]!=null))return []
+ if(!z.title&&z.duration==null&&!Object.keys(liftFields).some(k=>z[k]!=null))return []
  return [{...z,title:z.title||'개인 운동'}]
 }
 const diaryLogs=(m,d)=>S.logs.filter(l=>l.kind==='운동'&&l.member===m&&(!d||l.date===d))
 const diaryTitle=l=>l.kind==='운동'?(exercisesOf(l).map(v=>v.title).join(' · ')||'운동일지'):l.details.title||l.details.meal||l.kind
 function exerciseRow(z={}){
  const stats=Object.entries(liftFields).map(([n,t])=>field(t,n,z[n],'number','min="0" max="10000" step="any" inputmode="'+(['kg','duration'].includes(n)?'decimal':'numeric')+'" placeholder="–"')).join('')
- return '<section class="liftEntry"><div class="liftHead"><b></b><input type="text" name="title" maxlength="80" autocomplete="off" placeholder="운동명 입력" value="'+e(z.title)+'"><button type="button" class="plain" data-remove>삭제</button></div><div class="liftStats">'+stats+'</div><details '+(z.note?'open':'')+'><summary>종목 메모</summary><input aria-label="종목 메모" name="note" maxlength="300" placeholder="예) 마지막 세트는 8회" value="'+e(z.note)+'"></details></section>'
+ return '<section class="liftEntry">'+(z.duration!=null?'<input type="hidden" name="duration" value="'+e(z.duration)+'">':'')+'<div class="liftHead"><b></b><input type="text" name="title" maxlength="80" autocomplete="off" placeholder="운동명 입력" value="'+e(z.title)+'"><button type="button" class="plain" data-remove>삭제</button></div><div class="liftStats">'+stats+'</div><details '+(z.note?'open':'')+'><summary>종목 메모</summary><input aria-label="종목 메모" name="note" maxlength="300" placeholder="예) 마지막 세트는 8회" value="'+e(z.note)+'"></details></section>'
 }
 function diaryEditor(existing){
  if(!member()||!S.cfg.recording)return toast('기록 입력이 중지되었습니다.')
@@ -1301,7 +1310,7 @@ function diaryEditor(existing){
    const item={}
    for(const input of el.querySelectorAll('input')){
     const val=input.value.trim()
-    if(val!=='')item[input.name]=input.type==='number'?Number(val):val
+    if(val!=='')item[input.name]=input.type==='number'||input.name==='duration'?Number(val):val
    }
    if(!Object.keys(item).length)continue
    if(!item.title){el.scrollIntoView({block:'center'});throw Error((i+1)+'번째 운동명을 입력해 주세요.')}
@@ -1367,7 +1376,7 @@ function diaryRecord(l){
  const z=l.details,items=exercisesOf(l)
  const state=l.reviewed?badge('확인 완료'):trainer()?badge('확인 전','blue'):''
  const list=items.map((v,i)=>{
-  const stats=Object.keys(liftFields).filter(k=>v[k]!=null).map(k=>v[k]+units[k]).join(' · ')
+  const stats=(trainer()?[...Object.keys(liftFields),'duration']:Object.keys(liftFields)).filter(k=>v[k]!=null).map(k=>v[k]+units[k]).join(' · ')
   return '<li><b>'+String(i+1).padStart(2,'0')+'</b><div><strong>'+e(v.title)+'</strong>'+(stats?'<small>'+stats+'</small>':'')+(v.note?'<small>'+e(v.note)+'</small>':'')+'</div></li>'
  }).join('')
  const tools=member()?btn('수정','editlog',l.id,'small','edit'):actions(l.reviewed?'':btn('확인 완료','reviewWorkout',l.id+','+(z.version||0),'small primary','done'),btn('답장','reply',l.id,'small','chat'))
@@ -1425,20 +1434,94 @@ function bodyChart(m){
   return row(l+' '+cur+units[k],a.at(-1).date,v.length>1?badge('직전 대비 '+(diff>0?'+':'')+diff+units[k]):badge('첫 측정'))+(v.length===1?'':'<svg viewBox="0 0 300 75" class="chart"><polyline fill="none" stroke="#65a110" stroke-width="2.5" points="'+points.map(p=>p.join(',')).join(' ')+'"/>'+points.map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="#253014"><title>'+a[i].date+' · '+v[i]+'</title></circle>').join('')+'</svg><small>'+a[0].date+' → '+a.at(-1).date+'</small>')
  }).join(''))
 }
-function recordsPage(){
- let k=view||'운동',first=date.slice(0,8)+'01'
- let head='<div class="calTitle">'+btn('','recmonth',-1,'icon','prev')+btn(first.slice(0,4)+'년 '+Number(first.slice(5,7))+'월','calendar','','plain','cal')+btn('','recmonth',1,'icon','next',first.slice(0,7)===S.now.date.slice(0,7))+'</div>'
- return '<div class="recordTabs">'+categories.map(t=>btn(t,'view',t,k===t?'dark':'',t==='운동'?'coach':t==='식단'?'cup':'trend')).join('')+'</div><div class="recordsGrid">'+card('',head+monthGrid(first)+
- '<div class="calFoot"><span class="dotText">기록 있음</span>'+btn('오늘','day',0,'small')+'</div>')+
- '<div class="logsColumn">'+card(label(date)+' · '+(k==='운동'?'운동일지':k),logs(I.id,date,k),btn(k==='운동'?(diaryLogs(I.id,date).length?'일지 편집':'일지 쓰기'):'기록 추가','log',k,'primary','plus',date>S.now.date))+(k==='인바디'?bodyChart(I.id):'')+'</div></div>'
+let recordDay=false
+const recordLabels={'운동':'운동일지','식단':'식단 기록','인바디':'인바디'}
+const meals=['아침','점심','저녁','간식']
+function recordMonth(k){
+ const grouped=new Map()
+ for(const l of S.logs){
+  if(l.member!==I.id||l.kind!==k)continue
+  if(!grouped.has(l.date))grouped.set(l.date,[])
+  const tags=grouped.get(l.date),z=l.details
+  if(k==='운동'){
+   const items=exercisesOf(l)
+   if(!items.length)tags.push({text:z.done?'완료':'메모',color:0})
+   for(const item of items)tags.push({text:item.title,color:tags.length%4})
+  }else if(k==='식단')tags.push({text:z.meal,color:Math.max(0,meals.indexOf(z.meal))})
+  else tags.push({text:z.weight+'kg',color:2})
+ }
+ if(k==='식단')for(const list of grouped.values())list.sort((a,b)=>a.color-b.color)
+ return calendarBoard(grouped,t=>'<span class="tmTag c'+t.color+'" title="'+e(t.text)+'">'+e(t.text)+'</span>',k)
 }
+function recordFields(k){
+ const file='<label class="rcPhoto">'+ic('plus',16)+'<span>사진 첨부</span><input type="file" name="photo" aria-label="사진 첨부" accept="image/png,image/jpeg,image/webp"></label>'
+ if(k==='운동')return '<div class="rcLine"><input name="title" placeholder="운동명 입력" aria-label="운동명" required maxlength="80" autocomplete="off">'+
+  '<button type="submit">'+ic('plus',16)+'등록</button></div><div class="rcNumbers">'+
+  Object.entries(liftFields).map(([n,t])=>field(t,n,'','number','min="0" max="10000" step="any" inputmode="decimal" placeholder="–"')).join('')+'</div>'
+ const submit='<button type="submit" class="primary">'+ic('plus',16)+'등록</button>'
+ const memo='<textarea rows="2" name="memo" aria-label="메모" maxlength="1000" placeholder="'+(k==='식단'?'먹은 음식을 입력하세요':'측정 메모 (선택)')+'"></textarea>'
+ const tools='<div class="rcActions">'+file+submit+'</div>'
+ if(k==='식단'){
+  const taken=S.logs.filter(l=>l.member===I.id&&l.date===date&&l.kind===k).map(l=>l.details.meal)
+  const next=meals.find(m=>!taken.includes(m))||'간식'
+  return '<div class="rcMeals">'+meals.map(m=>'<label><input type="radio" name="meal" value="'+m+'" '+(next===m?'checked':'')+'><span>'+m+'</span></label>').join('')+'</div>'+memo+tools
+ }
+ return '<div class="rcNumbers">'+Object.entries(measure).map(([n,t])=>field(t+'('+units[n]+')',n,'','number','min="0" max="'+(n==='fat'?100:10000)+'" required step="any" inputmode="decimal" placeholder="–"')).join('')+'</div>'+memo+tools
+}
+function recordsPage(){
+ const k=view||'운동'
+ if(!recordDay)return recordMonth(k)
+ const controls=actions(btn('오늘','day',0,'small'),btn('','day',-1,'icon','prev',date<='2000-01-01'),btn('','day',1,'icon','next',date>=S.now.date))
+ const top='<div class="dateControls"><button type="button" class="monthSelect" data-act="recordMonth" aria-label="월간 기록으로 돌아가기">'+ic('prev')+label(date)+'</button>'+controls+'</div>'
+ const canWrite=S.cfg.recording&&(!info.hosted||S.healthConsent)
+ const form=canWrite?'<form class="rcForm" id="rc'+categories.indexOf(k)+'-'+date+'" data-kind="'+k+'" data-date="'+date+'">'+recordFields(k)+'</form>':
+  '<div class="rcForm">'+(S.cfg.recording?btn('건강 기록 이용 동의','healthChoice','','primary'):empty('기록 입력이 일시 중지되었습니다.'))+'</div>'
+ const extra=k==='운동'&&canWrite&&!diaryLogs(I.id,date).length?btn('상세 입력','log',k,'small','edit'):''
+ return '<section class="tcBoard rcBoard">'+top+form+'</section>'+
+  card(recordLabels[k],logs(I.id,date,k),extra)+(k==='인바디'?bodyChart(I.id):'')
+}
+async function saveRecord(form){
+ if(!member()||form.dataset.saving||date!==form.dataset.date)return
+ if(!S.cfg.recording||info.hosted&&!S.healthConsent)return toast('기록 권한을 다시 확인하세요.')
+ const k=form.dataset.kind,d=form.dataset.date,session=token,data=new FormData(form)
+ const submit=form.querySelector('[type=submit]')
+ const key=form.dataset.key||=requestKey()
+ form.dataset.saving='1';submit.disabled=true
+ try{
+  if(k==='운동'){
+   const title=data.get('title').trim()
+   if(!title)throw Error('운동명을 입력하세요.')
+   const item={title}
+   for(const n of Object.keys(liftFields))if(data.get(n)!=='')item[n]=Number(data.get(n))
+   const log=diaryLogs(I.id,d)[0],prior=log?.details
+   const exercises=log?[...exercisesOf(log),item]:[item]
+   await send('workout',{id:log?.id,version:prior?.version||0,date:d,exercises,done:prior?.done??true,memo:prior?.memo||''},key)
+  }else{
+   const details={memo:data.get('memo').trim()}
+   if(k==='식단'){
+    details.meal=data.get('meal')
+    if(!details.memo&&!data.get('photo')?.size)throw Error('식단 내용을 입력하거나 사진을 첨부하세요.')
+   }else for(const n of Object.keys(measure))details[n]=Number(data.get(n))
+   const photo=await upload(data.get('photo'))
+   if(session!==token||!form.isConnected)return
+   await send('log',{kind:k,date:d,details,photo},key)
+  }
+  if(session!==token)return
+  form.reset();delete form.dataset.key;delete form.dataset.dirty;document.activeElement?.blur()
+  await refresh()
+  toast(label(d)+' '+recordLabels[k]+' 저장 완료')
+ }catch(ex){err(ex)}
+ finally{delete form.dataset.saving;submit.disabled=false}
+}
+
+
 const uploadField=field('사진 · JPG, PNG, WebP (4MB 이하)','photo','','file','accept="image/png,image/jpeg,image/webp"')
 function logForm(k,l){
  if(info.hosted&&member()&&!S.healthConsent)return healthChoice(()=>logForm(k,l))
  if(k==='운동')return diaryEditor(l)
  let z=l?.details||{},html=field('기록일','date',l?.date||(page==='records'?date:S.now.date),'date','required max="'+S.now.date+'"')
 
- if(k==='식단')html+=select('식사','meal',['아침','점심','저녁','간식'],z.meal)
+ if(k==='식단')html+=select('식사','meal',meals,z.meal)
  if(k==='인바디')html+=Object.entries(measure).map(([n,t])=>field(t+'('+units[n]+')',n,z[n],'number','required min="0" step="any"')).join('')
  open(k+' 기록',html+area('메모','memo',z.memo)+uploadField,async({date:d,photo,...details},_,key)=>{await send('log',{id:l?.id,kind:k,date:d,details,photo},key);if(page==='records')date=d})
 }
@@ -1530,7 +1613,7 @@ function healthChoice(next){
  const enabled=S.healthConsent
  open('건강 기록 이용 동의',policyLinks()+
  '<p>운동 지도를 위해 운동일지, 식단, 체중, 골격근량, 체지방률, 사진과 메모를 저장합니다. 본인과 현재 담당 트레이너가 확인하며 담당 변경 시 새 트레이너가 기존 기록을 봅니다.</p>'+
- '<p>선택 사항입니다. 동의하지 않아도 예약과 문의를 이용할 수 있습니다. 철회하면 새 기록 입력과 트레이너 열람이 중단됩니다. 저장한 자료는 본인이 계속 볼 수 있으며 삭제는 별도로 요청하세요. 보유 기간은 개인정보 처리방침에서 확인할 수 있습니다.</p>',
+ '<p>선택 사항입니다. 동의하지 않아도 수업 확인과 문의를 이용할 수 있습니다. 철회하면 새 기록 입력과 트레이너 열람이 중단됩니다. 저장한 자료는 본인이 계속 볼 수 있으며 삭제는 별도로 요청하세요. 보유 기간은 개인정보 처리방침에서 확인할 수 있습니다.</p>',
  async(_,__,key)=>{
   await send('healthChoice',{accepted:!enabled},key)
   if(!enabled&&next){await refresh();if(S.healthConsent){next();return false}}
@@ -1646,10 +1729,6 @@ function speedyForm(){
  }
 
 }
-function upcomingTools(){
- return upcoming().map(b=>'<div class="bookingItem">'+bookingRows([b])+memberTools(b)+'</div>').join('')||empty('수업 내역이 없습니다.')
-}
-
 function quickList(title,html,placeholder='이름 또는 날짜 검색',extra=''){
  const searchbar='<div class="search qFilter">'+ic('search')+'<input type="search" placeholder="'+placeholder+'" aria-label="'+placeholder+'"></div>'
  open(title,extra+(html?searchbar+'<div class="qList">'+html+'<p class="noMatch" hidden>일치하는 항목이 없습니다.</p></div>':empty('해당하는 내역이 없습니다.')))
@@ -1806,7 +1885,10 @@ async function act(a,arg){
   const b=byId(id)
   return open('센터 사정으로 취소',row(name(b.member)+' · '+b.date,time(b.start)+' 수업 · '+b.n+'회 전액 반환')+'<p>지각 취소 차감과 강사 급여가 발생하지 않습니다.</p>'+area('취소 사유','why','',true),(o,_,key)=>send('cancel',{id,version:b.version,waive:true,why:o.why},key),'회차 반환 및 취소')
  }
- case 'openDay':date=arg;spanDays=1;jumpMinute=null;window.scrollTo(0,0);break
+ case 'openDay':
+  if(page==='records'){if(arg>S.now.date)return;recordDay=true}
+  else{spanDays=1;jumpMinute=null}
+  date=arg;window.scrollTo(0,0);break
  case 'span':spanDays=id;jumpMinute=null;window.scrollTo(0,0);break
  case 'addClass':{
   const [d,s]=arg?arg.split(','):[date,null]
@@ -1843,8 +1925,9 @@ async function act(a,arg){
   if(matchMedia('(min-width:1001px)').matches){collapsed=!collapsed;$('.shell').classList.toggle('mini',collapsed);return}
   return $('aside').classList.toggle('expanded')
  case 'find':return openSearch()
- case 'findlog':{let l=S.logs.find(v=>v.id===id);modal.close();date=l.date;view=l.kind;page='records';break}
- case 'bookingsList':return navigate('book')
+ case 'findlog':{recordDay=true;let l=S.logs.find(v=>v.id===id);modal.close();date=l.date;view=l.kind;page='records';break}
+ case 'recordKind':return navigate('records',arg)
+ case 'recordMonth':recordDay=false;window.scrollTo(0,0);break
  case 'history':$('.bookingHistory')?.scrollIntoView({behavior:'smooth',block:'start'});return
  case 'calendar':miniMonth=date.slice(0,8)+'01';return calendarPicker()
  case 'monthTurn':miniMonth=offsetMonth(miniMonth,id);return calendarPicker()
@@ -1866,8 +1949,10 @@ async function act(a,arg){
   else{page='finance';filter=arg==='profit'?'':arg}
   break
  case 'expiring':return open('7일 이내 만료',expiring().map(p=>row(name(p.member),p.kind+' '+p.expires,ic('next'),'member',p.member)).join('')||empty('만료 예정 없음'))
- case 'day':if(trainer()&&page==='schedule'&&spanDays===0&&id)return changeMonthView(id);if(trainer()&&page==='schedule'&&!id){date=S.now.date;jumpMinute=Math.floor(S.now.min/60)*60-66;modal.close();render();return}return chooseDay(id?day(date,id):S.now.date)
- case 'date':if(trainer()&&page==='schedule'){spanDays=1;date=arg;jumpMinute=null;modal.close();render();return}return chooseDay(arg)
+ case 'day':
+  if(page==='records'&&!recordDay&&id)return changeMonthView(id)
+  if(trainer()&&page==='schedule'&&spanDays===0&&id)return changeMonthView(id);if(trainer()&&page==='schedule'&&!id){date=S.now.date;jumpMinute=Math.floor(S.now.min/60)*60-66;modal.close();render();return}return chooseDay(id?day(date,id):S.now.date)
+ case 'date':if(page==='records'){recordDay=true;date=arg;modal.close();window.scrollTo(0,0);break}if(trainer()&&page==='schedule'){spanDays=1;date=arg;jumpMinute=null;modal.close();render();return}return chooseDay(arg)
  case 'week':week=!!id;break
  case 'filter':filter=arg;break
  case 'member':focus=id;page='members';modal.close();break
@@ -1908,7 +1993,7 @@ async function act(a,arg){
  case 'room':case 'reply':
   view='';observing=null;
   reply=a==='reply'?id:0;room=reply?S.logs.find(l=>l.id===id).member:id;page='chat';modal.close();break
- case 'view':view=arg;break
+ case 'view':view=arg;window.scrollTo(0,0);break
  case 'diary':return openDiary(id)
  case 'pending':if(trainer())return quickList('확인할 운동일지',S.logs.filter(l=>l.kind==='운동'&&!l.reviewed).map(l=>qi(name(l.member)+' · '+l.date,e(diaryTitle(l)),btn('운동일지','diary',l.member))).join(''),'회원 이름 또는 운동명')
   return
@@ -1942,6 +2027,7 @@ document.onkeydown=ev=>{
  if(ev.key==='Enter'&&ev.target.matches('[role=button]'))ev.target.click()}
 app.onchange=async ev=>{
  let t=ev.target,v=t.value
+ if(t.matches('.rcPhoto input')){t.previousElementSibling.textContent=t.files[0]?.name||'사진 첨부';return}
  if(t.id==='attach'){$('#filename').textContent=t.files[0]?.name||'';return}
  if(t.id==='month'&&v){month=v;return refresh().catch(err)}
  if(t.id==='day'&&v){date=v;slot=-1}
@@ -1951,9 +2037,10 @@ app.onchange=async ev=>{
  else return
  render()
 }
-app.oninput=ev=>{if(ev.target.closest('.tdQuick')){delete ev.target.form.dataset.key;showMatches(ev.target.form);return}if(ev.target.id==='search')search();if(ev.target.id==='threadFind')filterThreads()}
+app.oninput=ev=>{if(ev.target.closest('form.rcForm')){const f=ev.target.form;f.dataset.dirty='1';delete f.dataset.key;return}if(ev.target.closest('.tdQuick')){delete ev.target.form.dataset.key;showMatches(ev.target.form);return}if(ev.target.id==='search')search();if(ev.target.id==='threadFind')filterThreads()}
 app.onsubmit=async ev=>{
- ev.preventDefault();if(ev.target.matches('.tdQuick'))return saveSlot(ev.target)
+ ev.preventDefault();if(ev.target.matches('form.rcForm'))return saveRecord(ev.target)
+ if(ev.target.matches('.tdQuick'))return saveSlot(ev.target)
  let f=ev.target,btn=f.querySelector('button');if(btn.disabled)return;btn.disabled=true
  try{
   if(f.id==='activate'){

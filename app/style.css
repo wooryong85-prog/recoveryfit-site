@@ -402,7 +402,7 @@ input[aria-invalid=true],textarea[aria-invalid=true]{outline:2px solid #ff9e78;o
 .liftHead b,.diaryRecord li>b{font-weight:850;color:var(--gold);font-variant-numeric:tabular-nums}
 .liftHead input{font-weight:700;flex:1;min-width:0}
 .liftHead button.plain{color:#ffb6b3;font-size:13px;min-width:40px;padding:6px 2px}
-.liftStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:12px}
+.liftStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}
 .liftStats label{font-size:13px;gap:6px;min-width:0;white-space:nowrap;text-align:center}
 .liftStats input{padding:6px 2px;text-align:center;appearance:textfield;font-variant-numeric:tabular-nums}
 .liftStats input::-webkit-inner-spin-button{appearance:none;margin:0}
@@ -445,8 +445,8 @@ html.disconnected body:after{position:fixed;content:'인터넷 연결이 끊겼�
 /* Trainer time grid, 2px per minute. */
 .trainer[data-screen=schedule] .pageTitle>.actions{gap:6px;flex-wrap:nowrap}
 .tcModes{display:flex;background:var(--panel);border-radius:12px;padding:3px}
-.trainer .tcModes button{border:0;background:transparent;border-radius:9px;min-height:37px;font-size:14px;padding:5px 13px;color:var(--muted)}
-.trainer .tcModes button.selected{background:#393e4b;color:var(--gold)}
+:is(.trainer,.member) .tcModes button{border:0;background:transparent;border-radius:9px;min-height:37px;font-size:14px;padding:5px 13px;color:var(--muted)}
+:is(.trainer,.member) .tcModes button.selected{background:#393e4b;color:var(--gold)}
 .tcBoard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;--axis:56px}
 .tcBoard .dateControls{margin:0;padding:6px 14px;border-bottom:1px solid var(--line)}
 .tcBoard .dateControls .icon{width:40px;height:40px;min-height:40px}
@@ -488,21 +488,21 @@ html.disconnected body:after{position:fixed;content:'인터넷 연결이 끊겼�
  .tcBoard{--axis:47px;margin-inline:calc(-1 * var(--pad));border-inline:0;border-radius:0}
  .tcBoard .dateControls{padding-inline:var(--pad) 6px}
  .trainer[data-screen=schedule] .pageTitle{gap:4px}
- .trainer .tcModes button{padding:4px 10px}
+ :is(.trainer,.member) .tcModes button{padding:4px 10px}
  .trainer[data-screen=schedule] .pageTitle .primary{padding:6px 11px;font-size:14px;gap:4px}
  .tcScale{font-size:11px}
  .tcEvent:has(i) b{max-width:calc(100% - 46px)}
  .tcEvent i{font-size:10px}
 }
 @media(max-width:374px){
- .trainer .tcModes button{font-size:13px;padding-inline:7px}
+ :is(.trainer,.member) .tcModes button{font-size:13px;padding-inline:7px}
  .trainer[data-screen=schedule] .pageTitle .primary svg{display:none}
  .trainer[data-screen=schedule] .pageTitle .icon{width:34px}
  .tcLane .tcEvent{padding-inline:5px}
 }
 
 /* Fit the whole trainer month between the existing app bars. */
-.trainer[data-screen=schedule] .content:has(.tmBoard,.tdBoard){
+:is(.trainer[data-screen=schedule],.member[data-screen=records]) .content:has(.tmBoard,.tdBoard){
  height:calc(100vh - var(--bar));height:calc(100dvh - var(--bar));padding-block:14px;gap:12px
 }
 .trainer .content:has(.tmBoard,.tdBoard) .news{max-height:12%;overflow:auto;padding:5px 10px;font-size:13px}
@@ -553,7 +553,7 @@ html.disconnected body:after{position:fixed;content:'인터넷 연결이 끊겼�
  .tmTag{padding:0 1px;text-align:center}
 }
 @media(max-width:1000px){
- .trainer[data-screen=schedule] .content:has(.tmBoard,.tdBoard){padding-top:10px;gap:9px;padding-bottom:calc(62px + max(8px,env(safe-area-inset-bottom)))}
+ :is(.trainer[data-screen=schedule],.member[data-screen=records]) .content:has(.tmBoard,.tdBoard){padding-top:10px;gap:9px;padding-bottom:calc(62px + max(8px,env(safe-area-inset-bottom)))}
  .tmGrid{--tagHeight:17px}
  .tmGrid .tmCell{padding:2px 1px}
  .tmCell b{width:23px;line-height:23px;font-size:13px}
@@ -579,11 +579,55 @@ html.disconnected body:after{position:fixed;content:'인터넷 연결이 끊겼�
  .tmWeek{padding:3px 0}
 }
 @media(max-height:490px) and (orientation:landscape){
- .trainer[data-screen=schedule] .content:has(.tmBoard){padding-top:0;gap:0}
+ :is(.trainer[data-screen=schedule],.member[data-screen=records]) .content:has(.tmBoard){padding-top:0;gap:0}
  .trainer .content:has(.tmBoard) .pageTitle{position:absolute;right:12px;z-index:1}
  .trainer .content:has(.tmBoard) .pageTitle h1{display:none}
  .tmBoard .dateControls{justify-content:start;gap:20px;padding-block:2px}
  .tmGrid .tmCell{flex-direction:row;align-items:center}
  .tmEvents{height:100%;justify-content:center}
  .tmWeek{padding:0}
+}
+
+/* Member records use the trainer month grid without a time axis. */
+.member .shortcuts,.phone.member nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+.member[data-screen=records] .pageTitle{justify-content:space-between;gap:6px}
+.member[data-screen=records] .tcModes button{padding:6px 12px;min-height:39px}
+.member .tmTag{text-align:center;padding-inline:2px}
+.member .tmCell:disabled{opacity:.46}
+.member .rcBoard .dateControls .monthSelect>svg{display:block}
+.member .content:has(.rcBoard){gap:12px;padding-top:12px}
+.rcForm{display:grid;gap:14px;padding:16px;min-width:0}
+.rcForm input,.rcForm textarea{font-size:16px;min-width:0;width:100%;margin:0}
+.rcLine,.rcActions{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.rcLine{border:1px solid var(--border);border-radius:11px;background:#151921}
+.rcLine:focus-within{border-color:var(--gold)}
+.rcLine input,.rcLine button{border:0;background:none;box-shadow:none}
+.rcLine button{color:var(--gold);padding:10px 14px;flex:none;white-space:nowrap}
+.member .tcBoard .dateControls button.icon:disabled{border:0;background:transparent;opacity:.45}
+.rcLine input{outline:0}
+.rcNumbers,.rcMeals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.rcNumbers label,.rcPhoto{min-width:0;font-size:13px;gap:7px}
+.rcNumbers input{text-align:center;padding-inline:3px}
+.rcMeals{grid-template-columns:repeat(4,minmax(0,1fr))}
+.rcMeals label{position:relative;cursor:pointer}
+.rcMeals input{position:absolute;opacity:0;inset:0;height:100%;cursor:pointer}
+.rcMeals span{display:block;text-align:center;padding:10px 0;background:var(--soft);border:1px solid var(--border);border-radius:11px;font-size:14px;font-weight:650}
+.rcMeals input:checked+span{background:var(--gold);color:#211504;border-color:var(--gold)}
+.rcMeals input:focus-visible+span{outline:2px solid white}
+.rcPhoto input[type=file]{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}
+.rcPhoto{flex:1;position:relative;display:flex;flex-direction:row;align-items:center;min-height:44px;background:var(--soft);border:1px solid var(--border);border-radius:12px;padding:8px 12px;color:var(--muted)}
+.rcPhoto:focus-within{outline:2px solid var(--gold)}
+.rcPhoto span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcPhoto svg{flex:none}
+.rcActions{align-items:end}
+.rcActions .primary{min-height:44px}
+@media(max-width:600px){
+ .member[data-screen=records] .tcModes button{padding-inline:9px;font-size:13px}
+ .member .rcForm{padding:14px var(--pad)}
+ .member .tmTag{padding:0 1px}
+}
+@media(max-width:365px){
+ .member .liftStats{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .rcNumbers label{font-size:12px}
+ .member .tmTag{font-size:10px}
 }
