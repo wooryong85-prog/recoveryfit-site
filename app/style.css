@@ -631,3 +631,44 @@ html.disconnected body:after{position:fixed;content:'인터넷 연결이 끊겼�
  .rcNumbers label{font-size:12px}
  .member .tmTag{font-size:10px}
 }
+
+/* Administrator intake */
+dialog:has(.pcFields){width:min(620px,96vw)}
+.pcFields,.pcStack,.pcSource,.pcQuestion{display:grid;grid-template-columns:minmax(0,1fr);gap:13px;min-width:0}
+.pcFields label,.pcFields .duo{min-width:0}
+.pcFields input,.pcFields select,.pcFields textarea{width:100%;max-width:100%;min-width:0}
+.pcFields .duo{display:grid;grid-template-columns:1fr 1fr}
+.pcFields .pcSource{background:#141822;border:1px solid var(--line);padding:15px;border-radius:14px}
+.pcSource h3,.pcMedical h3{color:var(--gold);font-size:16px;margin:0}
+.pcFields .pcGroup{margin:0;border:1px solid var(--border);border-radius:13px;padding:0}
+#edit .pcGroup summary{padding:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;font-weight:700;line-height:1.4;cursor:pointer}
+.pcGroup summary:after{content:"";flex:none;width:8px;height:8px;margin-right:4px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px)}
+.pcGroup[open] summary:after{transform:rotate(225deg) translateY(-2px)}
+.pcStack{padding:0 14px 15px}
+.pcFields .box{display:flex;flex-direction:row;align-items:center;gap:9px;margin:0;line-height:1.55;white-space:normal;word-break:keep-all;color:var(--text)}
+.pcFields .box input[type=checkbox]{flex:none;width:20px;height:20px;min-height:0;margin:0;accent-color:var(--gold)}
+.pcGoals,.pcHistory{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}
+.pcGoals .box{min-height:42px}
+.pcMedical{padding:0;margin:0;min-width:0;border:0}
+.pcMedical>small{margin:6px 0 10px}
+.pcHistory{margin-bottom:24px}
+.pcCondition,.pcAnswer{display:flex;gap:5px;align-items:center}
+.pcCondition{justify-content:space-between;border-bottom:1px solid var(--line);padding-block:5px;font-size:14px}
+.pcAnswer button{padding:6px 10px;color:var(--muted);min-width:45px;min-height:40px;font-size:14px;border-radius:10px}
+.pcAnswer button[aria-pressed=true]{color:#201504;background:var(--gold);border-color:var(--gold)}
+.pcQuestion{padding:15px 0;gap:10px;border-bottom:1px solid var(--line)}
+.pcQuestion:last-child{border:0;padding-bottom:0}
+.pcQuestion strong{font-size:15px;line-height:1.55;word-break:keep-all}
+.pcQuestion button{flex:1}
+.pcClear{padding:12px;border:1px solid var(--pink);border-radius:12px}
+.pcFields .policyLink{margin:0;font-size:14px}
+@media(max-width:545px){
+ dialog:has(.pcFields){width:100%;max-width:100%}
+ .pcHistory{grid-template-columns:1fr;gap:0}
+ .pcCondition button{min-width:58px;min-height:42px}
+ .pcFields .duo{gap:9px}
+ .pcGoals{gap:4px}
+ .pcStack{padding-inline:11px}
+ .pcFields .box{font-size:14px}
+ .pcFields .pcSource{padding:12px}
+}

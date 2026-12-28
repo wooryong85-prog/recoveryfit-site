@@ -956,7 +956,7 @@ function search(){
 function transferRowsIfAny(id){const rows=S.transfers.filter(v=>v.member===id);return rows.length?card('교체 신청 내역',transferRows(rows)):''}
 function memberInfo(id){
  let m=find(id)
- return actions(btn('회원 목록','go','members','','prev'),admin()?btn('대리 예약','reserve',id,'primary','cal'):btn('메시지','room',id,'primary','chat'))+
+ return actions(btn('회원 목록','go','members','','prev'),owner()?btn('회원 프로필','editProfile',id,'','user'):'',admin()?btn('대리 예약','reserve',id,'primary','cal'):btn('메시지','room',id,'primary','chat'))+
  (admin()?transferRowsIfAny(id):'')+card(name(id)+' 회원',row('담당 '+name(m.trainer),e(m.login),lead()?actions(btn('담당 변경','assign',id),!owner()||S.demo?'':btn('코드 재발급','resetAccess',id)):'')+passRows(id),lead()?btn('이용권 추가','issue',id,'','plus'):'')+
  (trainer()?diaryLink(id)+card('최근 운동 · 식단 · 인바디',logs(id))+bodyChart(id):'')+card('수업 이력',bookingRows(S.bookings.filter(b=>b.member===id).reverse()))+
  (owner()?card('결제 · 환불 내역',ledgerRows(S.ledger.filter(x=>x.member===id))):'')
@@ -990,7 +990,7 @@ function productPicker(canSkip){
  const grid=['PT','센터 이용권','신발장'].map(kind=>'<div class="productRow"><strong>'+kind+'</strong>'+['카드','이체','현금','기타','미결제'].map(method=>'<button type="button" aria-label="'+kind+' '+method+'" data-kind="'+kind+'" data-method="'+method+'">'+method+'</button>').join('')+'</div>').join('')
  return '<section class="productPick" aria-label="상품과 결제 수단"><h3>상품과 결제 수단</h3><input type="hidden" name="kind"><input type="hidden" name="method">'+grid+(canSkip?'<button type="button" data-kind="" data-method="">상품은 나중에 등록</button>':'')+'</section><div id="product" class="form"></div>'
 }
-function bindProduct(){
+function bindProduct(skip=false){
  const pick=$('.productPick'),kind=pick.querySelector('[name=kind]'),method=pick.querySelector('[name=method]')
  function choose(button){
   const k=button.dataset.kind,m=button.dataset.method,unpaid=m==='미결제',changed=kind.value!==k
@@ -1010,7 +1010,7 @@ function bindProduct(){
   else amount.min=0
  }
  pick.onclick=ev=>{let button=ev.target.closest('button[data-kind]');if(button)choose(button)}
- choose(pick.querySelector('button'))
+ choose(pick.querySelector(skip?'button[data-kind=""]':'button'))
 }
 function salesList(){
  let people=[{id:0,name:'회원 선택 안 함',login:''},...users('member')]
@@ -1038,21 +1038,121 @@ function bindSales(){
  choose(root.querySelector('button'))
 }
 
+const profileSources=['네이버 검색','네이버 지도','구글 검색','인스타그램','당근','지인 소개','지나가다','전단지·광고','기타']
+const fitnessGoals=['지방 감소','근육 탄력','체력 증진','기타']
+// Keep the printed card's order for the 12 answers and 7 questions.
+const historyItems=['심장 진단','당뇨병','골절','빈혈','관절염','정맥류','요통','갑상선 질환','골다공증','천식','디스크 질환','최근 수술']
+const screeningItems=[
+ '의사로부터 심장 문제로 운동을 제한해야 한다는 말을 들은 적이 있습니까?',
+ '운동이나 신체 활동을 할 때 가슴에 통증을 느끼십니까?',
+ '의식을 잃거나 어지럼증 때문에 넘어진 적이 있습니까?',
+ '최근 운동하지 않을 때 가슴에 통증을 느낀 적이 있습니까?',
+ '운동하면 악화되는 뼈나 관절 문제가 있습니까?',
+ '혈압이나 심장 문제로 최근 약을 처방받았습니까?',
+ '그 밖에 운동을 제한해야 하는 이유가 있습니까?'
+]
+function answerPair(key,label,value){
+ return '<div class="pcAnswer" role="group" aria-label="'+e(label)+'">'+['예','아니요'].map(v=>'<button type="button" data-response="'+v+'" aria-pressed="'+(v===value)+'">'+v+'</button>').join('')+'<input type="hidden" name="pc_'+key+'" value="'+e(value)+'"></div>'
+}
+function profileFields(p={}){
+ const medical=p.medical
+ const goals=fitnessGoals.map((g,i)=>box(g,'pc_goal'+i,p.goals?.includes(g))).join('')
+ const history=historyItems.map((label,i)=>'<div class="pcCondition"><span>'+label+'</span>'+answerPair('history'+i,label,medical?.history[i])+'</div>').join('')
+ const screen=screeningItems.map((q,i)=>'<section class="pcQuestion"><strong>'+(i+1)+'. '+q+'</strong>'+answerPair('answer'+i,q,medical?.screen[i].answer)+
+  '<input name="pc_note'+i+'" aria-label="'+(i+1)+'번 추가 설명" value="'+e(medical?.screen[i].note)+'" placeholder="추가 설명 (선택)" maxlength="300" autocomplete="off"></section>').join('')
+ return '<div class="pcFields">'+duo(select('성별','pc_sex',[['','미응답'],'남','여'],p.sex),field('연령 (만 나이)','pc_age',p.age,'number','min="0" max="150" step="1" inputmode="numeric" placeholder="세"'))+
+  field('주소','pc_address',p.address,'text','maxlength="200" autocomplete="off" placeholder="시·구·동 또는 상세 주소"')+
+  '<div class="pcSource"><h3>방문 경로</h3>'+select('어떻게 저희 센터를 알게 되셨나요?','pc_source',[['','선택해 주세요'],...profileSources],p.source)+
+  field('방문 경로 상세','pc_sourceDetail',p.sourceDetail,'text','maxlength="120" autocomplete="off" placeholder="소개자, 검색어, 기타 경로 등 (선택)"')+'</div>'+
+  '<details class="pcGroup"><summary>운동 목표와 관심사</summary><div class="pcStack">'+
+  '<div class="pcGoals">'+goals+'</div>'+field('기타 운동 목표','pc_otherGoal',p.otherGoal,'text','maxlength="150"')+
+  field('집중 관심사','pc_interest',p.interest,'text','maxlength="300" placeholder="특히 집중하고 싶은 부위나 운동"')+
+  '<label>비고<textarea name="pc_memo" maxlength="1000" rows="3" placeholder="상담 메모 (병력은 아래 문진에 입력)">'+e(p.memo)+'</textarea></label></div></details>'+
+  '<details class="pcGroup pcHealth"><summary>신체 활동 및 병력 · 운동 문진</summary><div class="pcStack">'+
+  '<p>운동 상담을 위해 병력과 운동 제한 사항을 저장합니다. 관리자만 조회하며 센터가 삭제할 때까지 보관합니다. 동의하지 않아도 회원 등록이 가능합니다.</p>'+
+  '<a class="policyLink" href="./privacy.html#profile" target="_blank" rel="noopener noreferrer">프로필 정보 처리 안내</a>'+
+  box('회원에게 건강정보 수집·이용에 대한 별도 동의를 받았습니다.','pc_consent',!!medical)+
+  (medical?'<small>동의 확인일 '+e(medical.consentAt.slice(0,10))+'</small>':'')+
+  '<fieldset class="pcMedical"><h3>신체 활동 및 병력</h3><small>답하지 않은 항목은 비워 두세요. 선택한 답을 다시 누르면 해제됩니다.</small>'+
+  '<div class="pcHistory">'+history+'</div><h3>운동 저해 요인 질문</h3>'+screen+'</fieldset>'+
+  (medical?'<div class="pcClear" hidden>'+box('저장할 때 기존 병력과 문진 답변을 삭제합니다.','pc_clear',false)+'</div>':'')+
+  '</div></details></div>'
+}
+function bindProfile(){
+ const root=modal.querySelector('.pcFields')
+ if(!root)return
+ const f=$('#edit').elements
+ function sync(){
+  const other=f.pc_goal3.checked,medical=f.pc_consent.checked
+  f.pc_otherGoal.closest('label').hidden=!other
+  f.pc_otherGoal.required=other
+  f.pc_sourceDetail.required=f.pc_source.value==='기타'
+  f.pc_sourceDetail.placeholder=f.pc_sourceDetail.required?'방문 경로를 입력하세요':'소개자, 검색어 등 (선택)'
+  const fields=root.querySelector('.pcMedical')
+  fields.disabled=fields.hidden=!medical
+  if(f.pc_clear){
+   f.pc_clear.closest('.pcClear').hidden=medical
+   if(medical)f.pc_clear.checked=false
+  }
+ }
+ root.addEventListener('change',sync)
+ root.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-response]')
+  if(!b)return
+  const group=b.closest('.pcAnswer'),choice=b.getAttribute('aria-pressed')==='true'?'':b.dataset.response
+  group.querySelector('input').value=choice
+  for(const option of group.querySelectorAll('button'))option.setAttribute('aria-pressed',String(option.dataset.response===choice))
+ })
+ root.addEventListener('invalid',ev=>{const section=ev.target.closest('details');if(section)section.open=true},true)
+ sync()
+}
+function collectProfile(o,version=0){
+ const p={version,sex:o.pc_sex,age:o.pc_age,address:o.pc_address,source:o.pc_source,sourceDetail:o.pc_sourceDetail,
+  goals:fitnessGoals.filter((_,i)=>o['pc_goal'+i]),otherGoal:o.pc_otherGoal,interest:o.pc_interest,memo:o.pc_memo}
+ if(o.pc_consent)p.medical={consent:true,history:historyItems.map((_,i)=>o['pc_history'+i]),
+  screen:screeningItems.map((_,i)=>({answer:o['pc_answer'+i],note:o['pc_note'+i]}))}
+ else if('pc_clear' in o){
+  if(!o.pc_clear)throw Error('기존 병력과 문진을 삭제하려면 문진 항목에서 삭제를 확인하세요.')
+  p.clearMedical=true
+ }
+ for(const k of Object.keys(o))if(k.startsWith('pc_'))delete o[k]
+ return p
+}
+async function editProfile(id){
+ if(!owner())return
+ const session=token
+ open('회원 프로필',empty('프로필을 불러오는 중입니다.'))
+ const pending=$('#edit')
+ const p=await api('/member-profile',{id})
+ if(!pending.isConnected||token!==session||!owner()||!modal.open)return
+ const m=find(id)
+ open(m.name+' · 회원 프로필',row(name(id)+' 회원',e(m.login)+' · 담당 '+name(m.trainer),p.updatedAt?badge(p.updatedAt.slice(0,10)):'')+
+  profileFields(p),async(o,_,key)=>{
+   await send('saveMemberProfile',{id,profile:collectProfile(o,p.version)},key)
+   return '회원 프로필을 저장했습니다.'
+  },'프로필 저장')
+ bindProfile()
+}
+
+
 function register(mode,m){
- const account=field('이름','name','','text',req)+field(mode==='trainer'?'연락처 · 로그인 ID':'회원 전화번호 · 로그인 ID','login','','tel','required maxlength="32" autocomplete="off" placeholder="010-0000-0000"')+
+ const intake=mode==='register'&&owner()
+ const account=field('이름','name','','text',req+' maxlength="30" autocomplete="off"')+field(mode==='trainer'?'연락처 · 로그인 ID':'회원 전화번호 · 로그인 ID','login','','tel','required maxlength="32" autocomplete="off" placeholder="010-0000-0000"')+
  (mode==='trainer'?field('초기 비밀번호','pw','','password','required minlength="8" autocomplete="new-password"'):'<div class="firstHint"><span>회원 초기 비밀번호</span><b>111111</b><small>전화번호로 로그인한 뒤 첫 접속 시 새 비밀번호를 설정합니다.</small></div>')
  const code=mode==='issue'||S.demo?null:activationCode()
  let product=productPicker(mode==='register')
  let t=select('담당 트레이너','trainer',onDuty().map(t=>[t.id,t.name]))
  if(mode==='register'&&!onDuty().length)return open('트레이너가 필요합니다.',btn('트레이너 등록','trainer'))
- open(mode==='register'?'회원 등록':mode==='issue'?find(m).name+' · 이용권 추가':'트레이너 등록',(mode==='issue'?'':account)+(mode==='register'?t:'')+(mode==='trainer'?'':product),async(o,_,key)=>{
+ open(mode==='register'?'회원 등록':mode==='issue'?find(m).name+' · 이용권 추가':'트레이너 등록',(mode==='issue'?'':account)+(mode==='register'?t:'')+(intake?profileFields():'')+(mode==='trainer'?'':product),async(o,_,key)=>{
   if(o.kind==='PT'){o.duration=ptProduct.duration;o.qty=S.cfg.qty;o.amount=+o.amount}
   if('trainer' in o)o.trainer=+o.trainer
+  if(intake)o.profile=collectProfile(o)
   let r=await send(mode,{...o,member:m,code},key)
   if(mode==='register'){page='members';focus=r.id}
   if(code){await refresh();showCode(code);return false}
  },'등록하기')
- if(mode!=='trainer')bindProduct()
+ if(intake)bindProfile()
+ if(mode!=='trainer')bindProduct(intake)
 }
 function expiry(d,pt){
  if(pt)return day(d,S.cfg.valid-1)
@@ -1880,6 +1980,7 @@ async function act(a,arg){
  }
  case 'staff':return staff(id)
  case 'staffEdit':return staffEdit(arg)
+ case 'editProfile':return editProfile(id)
  case 'resetAccess':return resetAccess(id)
  case 'waive':{
   const b=byId(id)
