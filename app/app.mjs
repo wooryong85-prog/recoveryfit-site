@@ -42,7 +42,7 @@ const shot=kind=>'<span class="shot '+kind+'" aria-hidden="true"></span>'
 
 const roles={desk:'직원',manager:'점장',admin:'관리자',trainer:'트레이너',member:'회원'},menus={
  admin:[['dash','대시보드','board'],['members','회원','people'],['coaches','트레이너','coach'],['schedule','전체 시간표','cal'],['finance','매출·비용','money'],['pay','급여 정산','wallet'],['chat','문의','chat'],['settings','설정','settings']],
- trainer:[['today','오늘','home'],['schedule','일정','cal'],['members','담당 회원','people'],['chat','메시지','chat'],['pay','급여','wallet']],
+ trainer:[['schedule','일정','cal'],['today','오늘','home'],['members','담당 회원','people'],['chat','메시지','chat'],['pay','급여','wallet']],
  member:[['home','홈','home'],['book','예약','cal'],['records','운동·식단','coach'],['chat','메시지','chat'],['profile','내 정보','user']]}
 menus.manager=menus.desk=[['schedule','전체 시간표','cal'],['members','회원','people']]
 const limited=()=>['desk','manager'].includes(I?.role), owner=()=>I?.role==='admin',lead=()=>owner()||I?.role==='manager'
@@ -364,7 +364,7 @@ function loginView(){
  const featured=[4,2,1].map(id=>info.accounts.find(x=>x.id===id)).filter(Boolean)
  const extra=info.accounts.filter(v=>!featured.includes(v))
  const titles={member:'회원으로 체험',trainer:'트레이너로 체험',admin:'관리자로 체험'}
- const descriptions={member:'수업 예약 · 운동 기록',trainer:'수업 관리 · 급여 확인',admin:'회원 관리 · 매출 정산'}
+ const descriptions={member:'수업 확인 · 운동 기록',trainer:'수업 관리 · 급여 확인',admin:'회원 관리 · 매출 정산'}
  const symbols={member:'user',trainer:'coach',admin:'board'}
  const choices=featured.map(v=>`<button class="rolecard ${v.role}" type="button" data-act="demo" data-arg="${v.id}">${shot(v.role)}<span class="roleinfo"><span class="roleperson">${ic(symbols[v.role],16)} ${e(v.name)}</span><b>${titles[v.role]}</b><small>${descriptions[v.role]}</small><span class="roleopen">${ic('next',20)}</span></span></button>`).join('')
  app.innerHTML=`<div class="login choose"><section><div class="brand">${wordmark}</div><h1>어떤 역할로 시작할까요?</h1><p>비밀번호 없이 체험하고, 언제든 상단에서 역할을 바꿀 수 있어요.</p><div class="rolelist">${choices}</div><div class="moreusers"><span>다른 계정</span><div class="demos">${extra.map(v=>btn(roles[v.role]+' · '+v.name,'demo',v.id,'small',symbols[v.role])).join('')}</div></div><details class="manual"><summary>등록한 가상 계정으로 로그인</summary>${credentials}</details></section></div>`
@@ -372,6 +372,7 @@ function loginView(){
 
 const unread=id=>S.msgs.filter(m=>m.dst===I.id&&!m.seen&&(!id||m.src===id)).length
 function navigate(p){
+ if(p==='schedule'){spanDays=2;jumpMinute=null}
  observing=null
  periodFilter=-1;page=p;view=filter='';date=S.now.date;focus=room=oldId=reply=selected=picked=0;slot=-1;count=1;week=false;modal.close();window.scrollTo(0,0)
  if(month!==S.now.date.slice(0,7)){month='';refresh().catch(err)}else {render();if(admin()&&p==='settings')refresh().catch(err)}
@@ -389,7 +390,7 @@ function openSearch(shortcut=false){
 function renderMatches(raw){
  const query=raw.toLowerCase().replace(/[\s-]/g,'')
  const match=v=>String(v).toLowerCase().replace(/[\s-]/g,'').includes(query)
- const synonyms={book:'수업 신청 변경 취소 예약 시간',profile:'잔여 횟수 내 수업권 휴회 신발장 가격',records:'인바디 운동 식단 측정 기록',chat:'대화 상담 문의 채팅',schedule:'스케줄 일정 예약 식사 휴무 수업',members:'회원권 회원 등록 회원검색',pay:'급여 정산 월급 수당 단가',finance:'지출 손익 환불 결제 수익 매출',coaches:'트레이너 코치 강사',settings:'운영 설정 휴무 가격 정책'}
+ const synonyms={book:'수업 완료 취소 예약 시간',profile:'잔여 횟수 내 수업권 휴회 신발장 가격',records:'인바디 운동 식단 측정 기록',chat:'대화 상담 문의 채팅',schedule:'스케줄 일정 예약 식사 휴무 수업',members:'회원권 회원 등록 회원검색',pay:'급여 정산 월급 수당 단가',finance:'지출 손익 환불 결제 수익 매출',coaches:'트레이너 코치 강사',settings:'운영 설정 휴무 가격 정책'}
  const button=(title,desc,a,arg,icon)=>'<button type="button" class="match" data-act="'+a+'" data-arg="'+e(arg)+'">'+ic(icon)+'<span>'+e(title)+'<small>'+e(desc)+'</small></span>'+ic('next')+'</button>'
  const section=(title,items)=>items.length?'<h3>'+title+'</h3>'+items.join(''):''
  const shortcuts=menus[I.role].filter(([p,l])=>match(l+' '+(synonyms[p]||''))).map(([p,l,i])=>button(l,'메뉴','go',p,i))
@@ -407,6 +408,7 @@ function render(live=false){
  let saved={}
  const sameRoom=room&&+$('#compose')?.dataset.room===room
  for(let el of app.querySelectorAll('#draft,#search,#threadFind'))if(el.id!=='draft'||sameRoom)saved[el.id]=el.value
+ const board=$('.tcScroll')
  let file=$('#attach')?.files,scroll=$('.timeline')?.scrollTop,xscroll=$('.timeline')?.scrollLeft,prev=$('.periods')?.scrollTop,stamp=$('.periods')?.dataset.key
  let list=menus[I.role],entry=list.find(m=>m[0]===page),desk=admin()
  let nav=list.map(([p,l,i])=>go(l,p,(page===p?'on ':'')+(p==='chat'&&unread()?'dot':''),i)).join('')
@@ -430,6 +432,15 @@ function render(live=false){
    notice.innerHTML='<span>임시 데모 · 창을 닫으면 기록이 사라집니다.</span>'
    notice.className='tempNotice'
   }else notice.remove()
+ }
+ if($('.tcScroll')){
+  header.insertAdjacentHTML('beforeend',actions(
+   '<div class="tcModes">'+[1,2,7].map(n=>btn(n===7?'주간':n+'일','span',n,n===spanDays?'selected':'')).join('')+'</div>',
+   btn('','plan',I.id,'icon','settings'),btn('수업 추가','addClass','','primary','plus')))
+  header.querySelector('[data-act=plan]').setAttribute('aria-label','근무·식사 설정')
+  header.querySelector('[data-act=plan]').title='근무·식사 설정'
+  for(const button of header.querySelectorAll('[data-act=span]'))button.setAttribute('aria-pressed',String(+button.dataset.arg===spanDays))
+  setupBoard(board?.scrollTop,board?.dataset.width===String(spanDays)?board.scrollLeft:0)
  }
  $('.content').prepend(header)
  if(['home','today','schedule','dash'].includes(page)&&!focus)header.insertAdjacentHTML('afterend',centerNotices())
@@ -620,17 +631,124 @@ function timeline(dash=false){
  let header=dash?(date===S.now.date?'오늘의 시간표':label(date)+' 시간표'):'수업 일정'
  return card(header,'<div class="scheduleTools">'+dateNav()+actions(admin()?select('','teacher',[[0,'전체 트레이너'],...users('trainer').map(v=>[v.id,v.name])],picked):'',week?'':'<span class="legend">빈칸은 예약 가능 시간</span>')+'</div>'+(cols?grid:empty('트레이너를 먼저 등록하세요.')),dash?go('전체 시간표','schedule','plain','cal'):admin()?btn('대리 예약','reserve','','primary','plus'):btn('근무·식사 설정','plan',I.id,'','settings'),'board')
 }
-function schedulePage(){
- let bs=S.bookings.filter(b=>b.date===date&&(!picked||picked===b.trainer)&&(!filter||filter===b.status))
- return (trainer()?actions(btn('일간','week',0,!week?'dark':''),btn('주간','week',1,week?'dark':'')):'')+timeline()+card('수업 내역',bookingRows(bs),select('','status', [['','전체 상태'],'예약','완료','노쇼','취소','지각 취소'],filter))
+let spanDays=2, jumpMinute=null
+const ended=b=>b.date<S.now.date||b.date===S.now.date&&b.end<=S.now.min
+const started=b=>b.date<S.now.date||b.date===S.now.date&&b.start<=S.now.min
+const awaiting=b=>b.status==='예약'&&ended(b)
+const statusText=b=>awaiting(b)?member()?'완료 대기':'회원 확인 대기':b.status==='예약'&&started(b)?'수업 중':b.status
+
+function trainerBoard(){
+ const days=Array.from({length:spanDays},(_,i)=>day(date,i)),c=S.cfg
+ const classes=S.bookings.filter(b=>days.includes(b.date)&&b.trainer===I.id)
+ const shown=classes.filter(active)
+ const from=60*Math.floor(Math.min(c.start,c.weekendStart??c.start,...shown.map(b=>b.start))/60)
+ const to=60*Math.ceil(Math.max(c.end,c.weekendEnd??c.end,...shown.map(b=>b.end))/60)
+ const pos=m=>(m-from)*2
+ const layout=(a,b)=>'top:'+pos(a)+'px;height:'+(b-a)*2+'px'
+ let heads='',lanes='',times=''
+ for(let m=from;m<to;m+=60)times+='<time style="top:'+pos(m)+'px">'+time(m)+'</time>'
+ for(const d of days){
+  const today=d===S.now.date,bs=shown.filter(b=>b.date===d)
+  heads+='<div class="tcDay '+(today?'tcToday':'')+'" aria-label="'+full(d)+'"><span>'+weekday(d)+'</span><b>'+(d.slice(-2)==='01'?+d.slice(5,7)+'/':'')+Number(d.slice(-2))+'</b></div>'
+  const breaks=blocks(c,I,d)
+  let lane=''
+  for(let m=from;m<to;m+=30){
+   if(!c.booking||d<S.now.date||d>day(S.now.date,c.window)||today&&m+30<=S.now.min)continue
+   if(breaks.some(([a,b])=>a<=m&&b>=m+30)||bs.some(b=>b.start<=m&&b.end>=m+30))continue
+   lane+='<button type="button" class="tcSlot" data-act="addClass" data-arg="'+d+','+m+'" aria-label="'+label(d)+' '+time(m)+' 수업 추가" style="'+layout(m,m+30)+'"></button>'
+  }
+  for(const [a,b,l] of breaks){
+   const start=Math.max(from,a),end=Math.min(to,b)
+   if(end>start)lane+='<div class="tcBlock" style="'+layout(start,end)+'"><span>'+ic(l==='식사'?'cup':'clock',15)+l+'</span></div>'
+  }
+  for(const b of bs){
+   const state=awaiting(b)?'확인 대기':statusText(b),range=time(b.start)+' – '+time(b.end)
+   const title=name(b.member)+' · '+range+' · '+statusText(b)
+   lane+='<button type="button" class="tcEvent c'+(b.member%4)+'" data-act="booking" data-arg="'+b.id+'" title="'+title+'" aria-label="'+title+'" style="'+layout(b.start+1,b.end-1)+'"><b>'+name(b.member)+'</b><small>'+range+'</small>'+(state==='예약'?'':'<i>'+state+'</i>')+'</button>'
+  }
+  if(today&&S.now.min>=from&&S.now.min<to)lane+='<div class="tcNow" style="top:'+pos(S.now.min)+'px"></div>'
+  lanes+='<div class="tcLane">'+lane+'</div>'
+ }
+ const controls='<div class="tcTools">'+dateNav(false)+'</div>'
+ const grid='<div class="tcScroll" data-start="'+from+'" data-width="'+spanDays+'"><div class="tcGrid" style="--days:'+spanDays+';height:'+(pos(to)+55)+'px"><div class="tcCorner">시간</div>'+heads+'<div class="tcScale">'+times+'</div>'+lanes+'</div></div>'
+ const history=classes.filter(b=>!filter||filter===b.status)
+ return '<section class="tcBoard">'+controls+grid+'</section>'+card('수업 내역',bookingRows(history),select('','status',[['','전체 상태'],'예약','완료','노쇼','취소','지각 취소'],filter))
 }
-function bookingRows(bs){return bs.map(b=>row(label(b.date)+' · '+time(b.start)+'–'+time(b.end),name(member()?b.trainer:b.member)+' · '+b.n+'회'+(b.status==='완료'?' 중 '+b.done+'회 완료':'')+(b.note?' · '+e(b.note):''),actions(badge(b.status,b.status==='예약'?'blue':''),ic('next')),'booking',b.id)).join('')||empty('수업 내역이 없습니다.')}
+function setupBoard(scroll,xscroll){
+ const el=$('.tcScroll')
+ if(!el)return
+ const start=+el.dataset.start
+ const target=jumpMinute??(date===S.now.date?Math.floor(S.now.min/60)*60-66:S.cfg.start)
+ el.scrollTop=jumpMinute===null&&scroll!=null?scroll:(target-start)*2
+ el.scrollLeft=xscroll||0
+ jumpMinute=null
+ if(spanDays===7)return
+ let first
+ el.addEventListener('touchstart',ev=>{first=ev.touches.length===1?ev.touches[0]:null},{passive:true})
+ el.addEventListener('touchend',ev=>{
+  if(!first||ev.touches.length)return
+  const dx=ev.changedTouches[0].clientX-first.clientX,dy=ev.changedTouches[0].clientY-first.clientY
+  if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*2)chooseDay(day(date,dx<0?spanDays:-spanDays))
+ },{passive:true})
+}
+
+function classForm(d,start,old){
+ if(!trainer()||!S.cfg.booking)return toast('예약 접수가 일시 중지되었습니다.')
+ const last=day(S.now.date,S.cfg.window)
+ const passes=S.passes.filter(p=>p.duration===30&&find(p.member)?.trainer===I.id&&!needsHelp(p.member)&&
+  (old?p.id===old.pass:p.left>0&&p.expires>=S.now.date&&p.begin<=last)).sort((a,b)=>name(a.member).localeCompare(name(b.member),'ko'))
+ if(!passes.length)return open('수업 추가',empty('예약 가능한 담당 회원의 PT 수업권이 없습니다.'))
+ if(d<S.now.date||d>last)d=S.now.date
+ const choices=passes.map(p=>[p.id,find(p.member).name+' · '+(p.left+(old?.n||0))+'회 가능 · #'+p.id])
+ const lengths=Array.from({length:S.cfg.max},(_,i)=>[i+1,(i+1)*30+'분 · '+(i+1)+'회'])
+ open(old?'예약 변경':'수업 추가',
+  select('담당 회원 · 수업권','ticket',old?choices:[['','회원을 선택하세요'],...choices],old?.pass||'','required')+
+  field('수업 날짜','date',d,'date','required min="'+S.now.date+'" max="'+last+'"')+
+  duo(select('시작 시간','start',[],'','required'),select('수업 시간','lengthChoice',lengths,old?.n||1))+
+  '<div id="classPreview" aria-live="polite"></div>',
+  async(o,_,key)=>{
+   const p=passes.find(p=>p.id===+o.ticket),n=+o.lengthChoice,s=+o.start
+   if(!p||!o.start||!slots(p,o.date,n,old).includes(s))throw Error('예약 가능한 시간을 다시 선택하세요.')
+   await send('book',{member:p.member,expectedTrainer:I.id,pass:p.id,date:o.date,start:s,n,id:old?.id||0,version:old?.version},key)
+   if(o.date<date||o.date>=day(date,spanDays))date=o.date
+   jumpMinute=s-66;filter=''
+   return label(o.date)+' '+time(s)+' 수업을 저장했습니다.'
+  },old?'변경 확정':'수업 등록')
+ const f=$('#edit'),fields=f.elements,clock=fields.start,submit=f.querySelector('[type=submit]')
+ let preferred=start
+ function update(ev){
+  if(ev?.target===clock)preferred=clock.value===''?-1:+clock.value
+  const p=passes.find(p=>p.id===+fields.ticket.value),n=+fields.lengthChoice.value,when=fields.date.value
+  const times=p&&when&&fields.date.validity.valid?slots(p,when,n,old):[]
+  const pick=preferred??times[0]
+  const available=times.includes(pick)
+  const hint=!p?'회원 선택 후 확인':!times.length?'가능 시간 없음':'시간 선택'
+  clock.innerHTML=opts([['',hint],...times.map(s=>[s,time(s)])],available?pick:'')
+  clock.disabled=!times.length;submit.disabled=!available;readableFields(f)
+  $('#classPreview').innerHTML=available?row(label(when)+' · '+time(pick)+'–'+time(pick+n*30),name(p.member)+' 회원 · 예약 후 '+(p.left+(old?.n||0)-n)+'회 남음'):
+   '<p>'+(!p?(preferred!=null?time(preferred)+' 수업을 배정할 회원을 선택하세요.':'수업을 배정할 회원을 선택하세요.'):!times.length?'이 날짜에 예약 가능한 시간이 없습니다. 날짜와 수업권을 확인하세요.':'선택한 시각은 예약할 수 없습니다. 다른 시작 시간을 선택하세요.')+'</p>'
+ }
+ f.onchange=update
+ update()
+}
+
+
+function schedulePage(){
+ if(trainer())return trainerBoard()
+ let bs=S.bookings.filter(b=>b.date===date&&(!picked||picked===b.trainer)&&(!filter||filter===b.status))
+ return timeline()+card('수업 내역',bookingRows(bs),select('','status', [['','전체 상태'],'예약','완료','노쇼','취소','지각 취소'],filter))
+}
+function bookingRows(bs){return bs.map(b=>row(label(b.date)+' · '+time(b.start)+'–'+time(b.end),name(member()?b.trainer:b.member)+' · '+b.n+'회'+(b.status==='완료'?' 중 '+b.done+'회 완료':'')+(b.note?' · '+e(b.note):''),actions(badge(admin()?b.status:statusText(b),b.status==='예약'?'blue':''),ic('next')),'booking',b.id)).join('')||empty('수업 내역이 없습니다.')}
 function booking(id){
  let b=byId(id),reserved=b.status==='예약',l=late(b,S.now),cfg=b.policy
- let intro=row(label(b.date)+' '+time(b.start)+'–'+time(b.end),name(b.member)+' · '+name(b.trainer)+' 트레이너 · '+b.n+'회',badge(b.status))
+ let intro=row(label(b.date)+' '+time(b.start)+'–'+time(b.end),name(b.member)+' · '+name(b.trainer)+' 트레이너 · '+b.n+'회',badge(admin()?b.status:statusText(b)))
  let policy='<p>시작 '+b.cut+'분 전까지 변경·무료 취소 가능<br>지각 취소 '+(cfg.lateUse?'회차 차감':'회차 반환')+' · 노쇼 '+(cfg.absUse?'회차 차감':'회차 반환')+'</p>'
  if(reserved){
-  open('예약 상세',intro+diaryLink(b.member)+policy+(trainer()||owner()?btn('수업 완료 · 노쇼','finish',id,'primary','check'):'')+(!trainer()?actions(btn('예약 변경','change',id,'','edit',l),btn('예약 취소','cancel',id,'danger'),owner()?btn('센터 사정 취소','waive',id):''):'')+(!member()&&find(b.member)?btn('회원 상세','member',b.member):''))
+  let tools=''
+  if(admin())tools=(owner()?btn('수업 완료 · 노쇼','finish',id,'primary','check'):'')+actions(btn('예약 변경','change',id,'','edit',l),btn('예약 취소','cancel',id,'danger'),owner()?btn('센터 사정 취소','waive',id):'')
+  if(member())tools=memberTools(b)
+  if(trainer())tools=started(b)?'':actions(btn('예약 변경','moveClass',id,'','edit',l),btn('예약 취소','cancel',id,'danger'))
+  open('예약 상세',intro+diaryLink(b.member)+(ended(b)&&!admin()?'':policy)+tools+(!member()&&find(b.member)?btn('회원 상세','member',b.member):''))
  }else open('수업 내역',intro+row('사용 '+b.used+'회',e(b.note||b.reason))+(owner()&&['완료','노쇼'].includes(b.status)?btn('완료 정정','finish',id):''))
 }
 function coachesPage(){
@@ -911,18 +1029,12 @@ const upcoming=id=>S.bookings.filter(b=>b.status==='예약'&&(!id||b.member===id
 function slots(p,d,n,old,firstOnly=false){
  if(!p)return []
  let t=find(find(p.member)?.trainer),arr=[],busy=[...S.bookings,...S.busy]
- if(!S.cfg.booking||!working(t)||S.safety.some(r=>r.peer===t.id))return []
- for(let s=Math.ceil(S.cfg.start/10)*10;s<S.cfg.end;s+=10)if(!check(S.cfg,t,p,d,s,n,busy,S.now,old)){arr.push(s);if(firstOnly)break}
+ if(!S.cfg.booking||!working(t)||S.safety.some(r=>r.peer===(trainer()?p.member:t.id)))return []
+ const weekend=[0,6].includes(dow(d)),begin=weekend?S.cfg.weekendStart??S.cfg.start:S.cfg.start,end=weekend?S.cfg.weekendEnd??S.cfg.end:S.cfg.end
+ for(let s=Math.ceil(begin/10)*10;s<end;s+=10)if(!check(S.cfg,t,p,d,s,n,busy,S.now,old)){arr.push(s);if(firstOnly)break}
  return arr
 }
-function firstSlot(id){
- let a=pt(id).filter(p=>p.left&&p.expires>=S.now.date)
- if(!a.length)return null
- for(let i=0;i<=S.cfg.window;i++){
-  let d=day(S.now.date,i),choices=a.filter(p=>p.begin<=d&&p.expires>=d).map(p=>({p,d,s:slots(p,d,1)[0]})).filter(x=>x.s!==undefined).sort((a,b)=>a.s-b.s)
-  if(choices.length)return choices[0]
- }
-}
+
 function hero(tag,title,sub,button){
  return '<div class="hero">'+shot('weights')+'<div class="heroContent"><span>'+ic('clock',17)+tag+'</span><h2>'+title+'</h2><p>'+sub+'</p>'+button+'</div></div>'
 }
@@ -930,21 +1042,37 @@ function shortcuts(){
  const entries=member()?[['예약 내역','bookingsList','','cal'],['운동일지','log','운동','coach'],['식단 기록','log','식단','cup'],['인바디','log','인바디','trend'],['메시지','go','chat','chat']]:[['오늘 일정','go','schedule','cal'],['식사 설정','plan',I.id,'cup'],['담당 회원','go','members','people'],['이번 달 급여','go','pay','wallet'],['메시지','go','chat','chat']]
  return '<div class="shortcuts">'+entries.map(([text,a,v,i])=>btn(text,a,v,'shortcut',i)).join('')+'</div>'
 }
+function memberTools(b){
+ if(ended(b))return btn('수업 완료','confirmClass',b.id,'primary','done')
+ if(started(b))return '<p>수업 종료 후 완료를 확인해 주세요.</p>'
+ return actions(btn('변경 문의','room',I.trainer,'','chat'),btn('예약 취소','cancel',b.id,'danger'))
+}
+function confirmClass(b){
+ if(!member()||!b||b.member!==I.id||!awaiting(b))return toast('수업 종료 후 확인할 수 있습니다.')
+ open('수업 완료 확인',row(full(b.date),time(b.start)+'–'+time(b.end)+' · '+name(b.trainer)+' 트레이너')+
+  '<p>이 수업을 모두 받으셨나요? 완료하면 예약한 '+b.n+'회가 사용 처리됩니다. 실제 수업과 다르면 센터에 문의해 주세요.</p>',async(_,__,key)=>{
+   await send('confirmClass',{id:b.id,version:b.version},key)
+   return '수업 완료를 확인했습니다.'
+  },'수업 완료')
+}
 function homePage(){
- let p=pt(I.id),b=upcoming().find(b=>b.date>S.now.date||b.date===S.now.date&&b.end>S.now.min),free=b?null:firstSlot(I.id),n=sum(p.filter(x=>x.begin<=S.now.date&&x.expires>=S.now.date),x=>x.left)
- let title=b?label(b.date)+' '+time(b.start):free?label(free.d)+' '+time(free.s):!p.length?'수업권이 없습니다':p.every(x=>x.expires<S.now.date)?'수업권이 만료됐어요':!n?'남은 회차가 없습니다':'빈 시간이 없습니다'
- return (needsHelp(I.trainer)?card('담당 조정이 필요합니다','기존 예약은 유지됩니다. 수업 전 센터에 문의해 주세요.',btn('센터 문의','room',users('admin')[0].id)):'')+hero(b?'다음 수업':free?'가장 빠른 예약':'수업 안내',title,name(I.trainer)+' 트레이너 · 예약 가능 '+n+'회',(b||free)&&!needsHelp(I.trainer)?btn('수업 예약','qBook','','primary','cal'):btn('센터 문의','room',users('admin')[0].id,'primary','chat'))+
- transferStrip()+shortcuts()+quickActions()+'<div class="homegrid">'+card('나의 이용권',passRows(I.id),btn('가격표 · 이용 안내','prices','','plain'))+card('예약 내역',upcomingTools(),go('전체 보기','book','plain'))+
- '</div>'
+ const p=pt(I.id),due=upcoming().filter(awaiting),b=due.at(-1)||upcoming()[0]
+ const n=sum(p.filter(x=>x.begin<=S.now.date&&x.expires>=S.now.date),x=>x.left)
+ const help=needsHelp(I.trainer)
+ const title=b?label(b.date)+' '+time(b.start):!p.length?'수업권이 없습니다':p.every(x=>x.expires<S.now.date)?'수업권이 만료됐어요':!n?'남은 회차가 없습니다':'예정된 수업이 없습니다'
+ const action=due.length?btn('수업 완료','confirmClass',b.id,'primary','done'):b?btn('수업 상세','booking',b.id,'primary','cal'):help?btn('센터 문의','room',users('admin')[0].id,'primary','chat'):btn('트레이너에게 문의','room',I.trainer,'primary','chat')
+ return (help?card('담당 조정이 필요합니다','기존 예약은 유지됩니다. 수업 전 센터에 문의해 주세요.',btn('센터 문의','room',users('admin')[0].id)):'')+hero(due.length?'수업 완료 확인':b?started(b)?'수업 중':'다음 수업':'수업 안내',title,name(b?.trainer??I.trainer)+' 트레이너 · '+(due.length?b.n+'회':'예약 가능 '+n+'회'),action)+
+ transferStrip()+shortcuts()+quickActions()+'<div class="homegrid">'+card('나의 이용권',passRows(I.id),btn('가격표 · 이용 안내','prices','','plain'))+card('예약 내역',upcomingTools(),go('전체 보기','book','plain'))+'</div>'
 }
 function profilePage(){return transferStrip()+deviceTools()+btn('계정 및 개인정보','accountData')+btn('교체 신청 내역','transferHistory','','','cal')+btn('PT3 가격표 · 이용 안내','prices','','','wallet')+card(e(I.name)+' 회원',row(e(I.login),'담당 '+name(I.trainer)+' 트레이너',btn('센터 문의','room',users('admin')[0].id))+passRows(I.id),btn('로그아웃','logout','','','exit'))+card('이용 내역',bookingRows([...S.bookings].reverse()))}
 function todayPage(){
  let due=upcoming().filter(b=>b.date<S.now.date||b.date===S.now.date&&b.end<=S.now.min),left=upcoming().filter(b=>b.date===S.now.date&&b.end>S.now.min),b=left[0]||upcoming().find(b=>b.date>S.now.date)
- return hero('다음 수업',b?(b.date!==S.now.date?label(b.date)+' ':'')+time(b.start)+'–'+time(b.end):'남은 수업이 없습니다',b?name(b.member)+' 회원 · '+b.n+'회':'오늘 일정이 비어 있습니다.',b?actions(btn('수업 처리','finish',b.id,'primary','done'),btn('수업 상세','booking',b.id,'','arrow')):go('일정 보기','schedule','primary','cal'))+
- (b?diaryLink(b.member):'')+(due.length?card('완료 처리 대기 '+due.length+'건',bookingRows(due)): '')+shortcuts()+quickActions()+pendingDiaries()+'<div class="homegrid">'+card('오늘 남은 수업 '+left.length+'건',bookingRows(left),go('일정','schedule','plain'))+card('오늘 완료',bookingRows(S.bookings.filter(b=>b.date===S.now.date&&b.status==='완료')))+'</div>'
+ return hero('다음 수업',b?(b.date!==S.now.date?label(b.date)+' ':'')+time(b.start)+'–'+time(b.end):'남은 수업이 없습니다',b?name(b.member)+' 회원 · '+b.n+'회':'오늘 일정이 비어 있습니다.',b?btn('수업 상세','booking',b.id,'primary','arrow'):go('일정 보기','schedule','primary','cal'))+
+ (b?diaryLink(b.member):'')+(due.length?card('회원 확인 대기 '+due.length+'건',bookingRows(due)): '')+shortcuts()+quickActions()+pendingDiaries()+'<div class="homegrid">'+card('오늘 남은 수업 '+left.length+'건',bookingRows(left),go('일정','schedule','plain'))+card('오늘 완료',bookingRows(S.bookings.filter(b=>b.date===S.now.date&&b.status==='완료')))+'</div>'
 }
 function bookPage(){
- if(member()&&!oldId&&view!=='detail')return fastDates(0,true)
+ if(member())return card('예약 내역','<p>담당 트레이너가 일정을 등록합니다. 수업이 끝나면 수업 완료를 눌러 주세요.</p>'+upcomingTools(),btn('일정 문의','room',I.trainer,'small','chat'),'bookingHistory')+
+  card('지난 수업',bookingRows(S.bookings.filter(b=>b.status!=='예약').reverse()))
  let m=admin()?focus:I.id,p=pt(m),old=byId(oldId)
  if(!p.length)return card('이용 가능한 PT 수업권이 없습니다.',admin()?btn('회원 선택','reserve'):btn('센터 문의','room',users('admin')[0].id))+card('예약 내역',bookingRows(S.bookings.filter(b=>b.member===m)))
  let pass=p.find(x=>x.id===selected)||p.find(x=>x.left&&x.expires>=S.now.date)||p[0]
@@ -1317,13 +1445,14 @@ function assign(id,target){
  },'충돌 확인')
 }
 function fastFinish(id){
+ if(!owner())return
  const b=byId(id),fix=b.status!=='예약',policy=b.policy
  const options=[[b.n+'|',b.n+'회 모두 진행'],[0+'|노쇼','전체 노쇼']]
  if(b.n===2)for(let reason of ['반환','노쇼','지각 취소'])options.push(['1|'+reason,'1회 진행 · 남은 1회 '+reason])
  const choice=fix?[b.done,b.reason||''].join('|'):options[0][0]
  open(fix?'완료 정정':'수업 완료',row(name(b.member)+' 회원',label(b.date)+' · '+time(b.start)+'–'+time(b.end)+' · '+b.n+'회')+
  select('진행 결과','outcome',options,choice)+'<div id="effect" aria-live="polite"></div>'+
- (fix?area('정정 사유','why','',true):area(trainer()?'운동 내용 · 회원에게 피드백 전송':'운동 내용','note'))+
+ (fix?area('정정 사유','why','',true):area('운동 내용','note'))+
  '<p>노쇼 급여 '+(policy.absPay?'인정':'미인정')+' · 지각 취소 급여 '+(policy.latePay?'인정':'미인정')+'</p>',(o,_,key)=>{
   const [done,reason]=o.outcome.split('|')
   return send(fix?'correct':'finish',{done:+done,reason,note:o.note,why:o.why,id,version:b.version},key)
@@ -1372,7 +1501,7 @@ function speedyForm(){
 
 }
 function upcomingTools(){
- return upcoming().map(b=>'<div class="bookingItem">'+bookingRows([b])+actions(btn('예약 변경','qBook',b.id,'','edit',late(b,S.now)),btn('예약 취소','cancel',b.id,'danger'))+'</div>').join('')||empty('수업 내역이 없습니다.')
+ return upcoming().map(b=>'<div class="bookingItem">'+bookingRows([b])+memberTools(b)+'</div>').join('')||empty('수업 내역이 없습니다.')
 }
 
 function quickList(title,html,placeholder='이름 또는 날짜 검색',extra=''){
@@ -1401,7 +1530,7 @@ function quickActions(){
 function fastClasses(){
  let list=S.bookings.filter(b=>b.status==='예약'||(admin()&&['완료','노쇼'].includes(b.status))).sort((a,b)=>(b.status==='예약')-(a.status==='예약')||(a.status==='예약'?1:-1)*(a.date.localeCompare(b.date)||a.start-b.start))
  let html=list.map(b=>{
-  let reserved=b.status==='예약',tools=btn(reserved?'완료·노쇼':'완료 정정','finish',b.id,reserved?'primary':'')
+  let reserved=b.status==='예약',tools=trainer()?btn('수업 상세','booking',b.id,'primary'):btn(reserved?'완료·노쇼':'완료 정정','finish',b.id,reserved?'primary':'')
   if(trainer()&&find(b.member)?.trainer===I.id&&!needsHelp(b.member))tools+=btn('운동일지','diary',b.member,'','coach')
   if(admin()&&reserved){
    tools+=btn('예약 취소','cancel',b.id,'danger')
@@ -1445,17 +1574,7 @@ function availableDates(p,old,rail=false){
  }
  return valid?(rail?'<div class="qRail" tabindex="0">'+out+'</div>':'<div class="qMonths">'+out+'</div></div>'):''
 }
-function fastDates(oid=0,inline=false){
- const old=byId(oid)
- if(oid&&(!old||old.status!=='예약'||late(old,S.now)))throw Error('변경할 수 없는 예약입니다.')
- let cards=''
- for(const p of pt(old?.member||I.id)){
-  let cal=availableDates(p,old)
-  if(cal)cards+='<div class="qPass"><b>'+name(find(p.member).trainer)+' 트레이너</b><small>예약 가능 '+(p.left+(old?.pass===p.id?old.n:0))+'회 · '+p.expires+'까지 · 이용권 #'+p.id+'</small>'+cal+'</div>'
- }
- if(inline)return '<div class="homegrid fastBook">'+card('날짜 선택',cards||empty('예약 가능한 날짜가 없습니다.')+btn('센터 문의','room',users('admin')[0].id),btn('상세 예약','qAdvanced','','small','cal'))+card('예약 내역',upcomingTools()+bookingRows(S.bookings.filter(b=>b.status!=='예약').reverse()).replace(empty('수업 내역이 없습니다.'),''),'','bookingHistory')+'</div>'
- open(old?'예약 변경 · 날짜 선택':'수업 예약 · 날짜 선택',(old?row('기존 수업',full(old.date)+' '+time(old.start)+'–'+time(old.end)):'')+(cards||empty('예약 가능한 날짜가 없습니다. 수업권과 예약 기간을 확인해 주세요.'))+btn('상세 예약 화면 열기',old?'change':'qAdvanced',old?.id||'','','cal'))
-}
+
 function fastProxy(){
  let html=''
  for(const m of users('member'))for(const p of pt(m.id)){
@@ -1541,8 +1660,13 @@ async function act(a,arg){
   const b=byId(id)
   return open('센터 사정으로 취소',row(name(b.member)+' · '+b.date,time(b.start)+' 수업 · '+b.n+'회 전액 반환')+'<p>지각 취소 차감과 강사 급여가 발생하지 않습니다.</p>'+area('취소 사유','why','',true),(o,_,key)=>send('cancel',{id,version:b.version,waive:true,why:o.why},key),'회차 반환 및 취소')
  }
- case 'qAdvanced':modal.close();view='detail';page='book';oldId=0;selected=0;periodFilter=-1;count=1;slot=-1;date=S.now.date;render();window.scrollTo(0,0);return
- case 'qBook':if(!S.cfg.booking)return toast('예약 접수가 일시 중지되었습니다.');return fastDates(id)
+ case 'span':spanDays=id;break
+ case 'addClass':{
+  const [d,s]=arg?arg.split(','):[date,null]
+  return classForm(d,s===null?null:+s)
+ }
+ case 'moveClass':{const b=byId(id);return classForm(b.date,b.start,b)}
+ case 'confirmClass':return confirmClass(byId(id))
  case 'qProxy':return fastProxy()
  case 'qClasses':return fastClasses()
  case 'qDays':{
@@ -1552,10 +1676,10 @@ async function act(a,arg){
  }
  case 'qMembers':return fastMembers()
  case 'qRecords':return fastRecords()
- case 'qWeek':navigate('schedule');week=true;render();return
+ case 'qWeek':navigate('schedule');spanDays=7;render();return
  case 'qRefund':return quickList('결제별 환불',S.ledger.filter(v=>v.type==='결제').map(v=>qi((v.member?name(v.member)+' · ':'')+e(v.kind)+' · '+won(v.amount),v.date+' · '+e(v.method)+' · #'+v.id,btn('환불 등록','refund',v.id,'danger'))).join(''))
  case 'qAssign':return assign(...arg.split(',').map(Number))
- case 'qBack':if(!id&&page==='book'&&member()&&view!=='detail')return modal.close();return admin()?(id?fastClasses():fastProxy()):fastDates(id)
+ case 'qBack':return id?fastClasses():fastProxy()
  case 'qDate':return fastTime(arg)
  case 'qTime':return fastConfirm(arg)
  case 'qJump':{const t=$('#part'+id),pin=$('.qPin');modal.scrollTop+=t.getBoundingClientRect().top-modal.getBoundingClientRect().top-pin.offsetHeight-8;return}
@@ -1573,7 +1697,7 @@ async function act(a,arg){
   return $('aside').classList.toggle('expanded')
  case 'find':return openSearch()
  case 'findlog':{let l=S.logs.find(v=>v.id===id);modal.close();date=l.date;view=l.kind;page='records';break}
- case 'bookingsList':navigate('book');$('.bookingHistory')?.scrollIntoView({block:'start'});return
+ case 'bookingsList':return navigate('book')
  case 'history':$('.bookingHistory')?.scrollIntoView({behavior:'smooth',block:'start'});return
  case 'calendar':miniMonth=date.slice(0,8)+'01';return calendarPicker()
  case 'monthTurn':miniMonth=offsetMonth(miniMonth,id);return calendarPicker()
@@ -1595,7 +1719,7 @@ async function act(a,arg){
   else{page='finance';filter=arg==='profit'?'':arg}
   break
  case 'expiring':return open('7일 이내 만료',expiring().map(p=>row(name(p.member),p.kind+' '+p.expires,ic('next'),'member',p.member)).join('')||empty('만료 예정 없음'))
- case 'day':return chooseDay(id?day(date,id):S.now.date)
+ case 'day':if(trainer()&&page==='schedule'&&!id){date=S.now.date;jumpMinute=Math.floor(S.now.min/60)*60-66;modal.close();render();return}return chooseDay(id?day(date,id):S.now.date)
  case 'date':return chooseDay(arg)
  case 'week':week=!!id;break
  case 'filter':filter=arg;break

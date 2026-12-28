@@ -441,3 +441,62 @@ html.disconnected body:after{position:fixed;content:'인터넷 연결이 끊겼�
 #appUpdate{position:fixed;z-index:2000;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));padding:15px;display:flex;gap:9px;align-items:center;flex-wrap:wrap;border:1px solid #ffcc70;box-shadow:0 5px 24px #0008;background:#212432;border-radius:18px;color:#fff;width:min(95vw,510px)}#appUpdate span{flex:1 1 235px}#appUpdate button{min-height:44px}#appUpdate button:first-of-type{background:#ffda84;color:#111}
 
 .ownerOpt{display:flex!important;align-items:center;gap:10px;min-height:44px;cursor:pointer}.ownerOpt input{width:20px;height:20px;accent-color:#ffda85}.login #login p{margin:0;color:#d3d6e2;font-size:14px;line-height:1.55}.login #login button{margin-top:4px}.login .brand{max-width:170px}
+
+/* Trainer time grid, 2px per minute. */
+.trainer[data-screen=schedule] .pageTitle>.actions{gap:6px;flex-wrap:nowrap}
+.tcModes{display:flex;background:var(--panel);border-radius:12px;padding:3px}
+.trainer .tcModes button{border:0;background:transparent;border-radius:9px;min-height:37px;font-size:14px;padding:5px 13px;color:var(--muted)}
+.trainer .tcModes button.selected{background:#393e4b;color:var(--gold)}
+.tcBoard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;--axis:56px}
+.tcBoard .dateControls{margin:0;padding:6px 14px;border-bottom:1px solid var(--line)}
+.tcBoard .dateControls .icon{width:40px;height:40px;min-height:40px}
+.tcBoard .dateControls .small{min-height:37px}
+.tcScroll{overflow:auto;height:clamp(300px,calc(100dvh - 253px),910px);isolation:isolate;overflow-anchor:none}
+.tcScroll:not([data-width="7"]){touch-action:pan-y pinch-zoom}
+.tcGrid{display:grid;grid-template-columns:var(--axis) repeat(var(--days),minmax(0,1fr));grid-template-rows:55px 1fr}
+.tcScroll[data-width="7"] .tcGrid{min-width:calc(var(--axis) + 7 * 130px)}
+.tcDay,.tcCorner{display:flex;align-items:center;justify-content:center;gap:6px;position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);z-index:4;color:var(--muted);font-size:14px}
+.tcCorner{left:0;z-index:5;font-size:12px}
+.tcDay b{display:grid;place-items:center;min-width:35px;padding:0 5px;height:35px;border-radius:22px;font-size:19px;color:var(--text)}
+.tcToday{color:var(--gold)}
+.tcToday b{background:var(--gold);color:#231800}
+.tcScale{position:sticky;left:0;background:var(--panel);z-index:3;line-height:1;font-size:12px;color:var(--muted)}
+.tcScale time{position:absolute;right:7px;transform:translateY(-50%)}
+.tcScale time:first-child{transform:translateY(5px)}
+.tcLane{position:relative;min-width:0;border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,#151921 0 59px,#2b303c 59px 60px,#151921 60px 119px,#414654 119px 120px)}
+.tcLane button,.tcBlock{position:absolute;left:0;right:0;width:100%;min-height:0;overflow:hidden;border:0;padding:0}
+.tcLane .tcSlot{border-radius:0;background:transparent}
+.tcLane .tcSlot:hover:not(:disabled),.tcLane .tcSlot:focus-visible{background:#ffcb7215}
+.tcBlock{display:flex;align-items:start;justify-content:center;color:var(--muted);background:repeating-linear-gradient(135deg,#252935 0 4px,#2b303b 4px 6px);font-size:13px}
+.tcBlock span{display:flex;gap:5px;align-items:center;position:sticky;top:66px;margin:8px 0}
+.tcLane .tcEvent{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:1px;left:3px;right:3px;width:calc(100% - 6px);background:var(--bgc);color:var(--fg);border-left:3px solid var(--edge);border-radius:8px;padding:7px 8px;text-align:left;line-height:1.42}
+.tcLane .tcEvent:hover:not(:disabled){background:var(--bgc);filter:brightness(1.2)}
+.tcEvent b,.tcEvent small{margin:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcEvent b{font-size:15px;color:white}
+.tcEvent small,.tcEvent i{font-size:12px;font-weight:500;color:var(--fg);font-style:normal;letter-spacing:0}
+.tcEvent i{position:absolute;right:6px;top:8px;font-size:11px;background:var(--bgc);padding-left:3px}
+.tcEvent:has(i) b{max-width:calc(100% - 52px)}
+.tcEvent b,.tcEvent small,.tcEvent i{z-index:2;background:var(--bgc)}
+.tcNow{opacity:.94}
+.tcNow{position:absolute;z-index:1;left:0;right:0;height:2px;pointer-events:none;background:#ff6e76}
+.tcNow:before{content:"";position:absolute;width:9px;height:9px;border-radius:50%;left:-3px;top:-3px;background:inherit}
+@media(max-width:1000px){
+ .trainer[data-screen=schedule] .content{gap:12px;padding-top:13px}
+ .tcScroll{height:max(275px,calc(100dvh - var(--bar) - 197px - env(safe-area-inset-bottom)))}
+}
+@media(max-width:600px){
+ .tcBoard{--axis:47px;margin-inline:calc(-1 * var(--pad));border-inline:0;border-radius:0}
+ .tcBoard .dateControls{padding-inline:var(--pad) 6px}
+ .trainer[data-screen=schedule] .pageTitle{gap:4px}
+ .trainer .tcModes button{padding:4px 10px}
+ .trainer[data-screen=schedule] .pageTitle .primary{padding:6px 11px;font-size:14px;gap:4px}
+ .tcScale{font-size:11px}
+ .tcEvent:has(i) b{max-width:calc(100% - 46px)}
+ .tcEvent i{font-size:10px}
+}
+@media(max-width:374px){
+ .trainer .tcModes button{font-size:13px;padding-inline:7px}
+ .trainer[data-screen=schedule] .pageTitle .primary svg{display:none}
+ .trainer[data-screen=schedule] .pageTitle .icon{width:34px}
+ .tcLane .tcEvent{padding-inline:5px}
+}
