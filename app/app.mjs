@@ -103,8 +103,8 @@ async function upload(f){
 // Never select an editor on navigation. A live update must not restart an IME.
 function displayShell(markup,live){
  const field=document.activeElement
- const pin=field?.id==='draft'?field.closest('#compose'):field
- if(!live||!app.contains(pin)||!['draft','search','threadFind'].includes(field?.id)){
+ const pin=field?.closest('.tdQuick')||(field?.id==='draft'?field.closest('#compose'):field)
+ if(!live||!app.contains(pin)||!pin.matches('.tdQuick')&&!['draft','search','threadFind'].includes(field?.id)){
   app.innerHTML=markup
   return
  }
@@ -266,6 +266,7 @@ async function watch(){
  }
 }
 function exit(redraw=true){
+ spanDays=0;jumpMinute=null;monthObserver?.disconnect()
  observing=null
  periodFilter=-1;collapsed=false
  clearTimeout(toastTimer);$('#toast').className='';watcher?.abort();gen++;token='';sessionStorage.removeItem('pt3');sessionStorage.out='1';clearPics();S=null;I=null;page=month=date=view=filter='';focus=oldId=room=selected=reply=picked=0;count=1;week=false;slot=-1;modal.close();modal.replaceChildren();dialogAction=null;if(redraw)loginView()
@@ -372,7 +373,7 @@ function loginView(){
 
 const unread=id=>S.msgs.filter(m=>m.dst===I.id&&!m.seen&&(!id||m.src===id)).length
 function navigate(p){
- if(p==='schedule'){spanDays=2;jumpMinute=null}
+ if(p==='schedule'){spanDays=0;jumpMinute=null}
  observing=null
  periodFilter=-1;page=p;view=filter='';date=S.now.date;focus=room=oldId=reply=selected=picked=0;slot=-1;count=1;week=false;modal.close();window.scrollTo(0,0)
  if(month!==S.now.date.slice(0,7)){month='';refresh().catch(err)}else {render();if(admin()&&p==='settings')refresh().catch(err)}
@@ -408,7 +409,9 @@ function render(live=false){
  let saved={}
  const sameRoom=room&&+$('#compose')?.dataset.room===room
  for(let el of app.querySelectorAll('#draft,#search,#threadFind'))if(el.id!=='draft'||sameRoom)saved[el.id]=el.value
- const board=$('.tcScroll')
+ const board=$('.tcScroll'),dayList=$('.tdList')
+ const previous=dayList?{dataset:dayList.dataset,top:dayList.scrollTop}:null
+ const names=live&&dayList?[...dayList.querySelectorAll('input')].filter(f=>f.value).map(f=>[f.id,f.value]):[]
  let file=$('#attach')?.files,scroll=$('.timeline')?.scrollTop,xscroll=$('.timeline')?.scrollLeft,prev=$('.periods')?.scrollTop,stamp=$('.periods')?.dataset.key
  let list=menus[I.role],entry=list.find(m=>m[0]===page),desk=admin()
  let nav=list.map(([p,l,i])=>go(l,p,(page===p?'on ':'')+(p==='chat'&&unread()?'dot':''),i)).join('')
@@ -433,9 +436,9 @@ function render(live=false){
    notice.className='tempNotice'
   }else notice.remove()
  }
- if($('.tcScroll')){
+ if(trainer()&&page==='schedule'){
   header.insertAdjacentHTML('beforeend',actions(
-   '<div class="tcModes">'+[1,2,7].map(n=>btn(n===7?'주간':n+'일','span',n,n===spanDays?'selected':'')).join('')+'</div>',
+   '<div class="tcModes">'+[0,1,2,7].map(n=>btn(n===0?'월간':n===7?'주간':n+'일','span',n,n===spanDays?'selected':'')).join('')+'</div>',
    btn('','plan',I.id,'icon','settings'),btn('수업 추가','addClass','','primary','plus')))
   header.querySelector('[data-act=plan]').setAttribute('aria-label','근무·식사 설정')
   header.querySelector('[data-act=plan]').title='근무·식사 설정'
@@ -444,6 +447,16 @@ function render(live=false){
  }
  $('.content').prepend(header)
  if(['home','today','schedule','dash'].includes(page)&&!focus)header.insertAdjacentHTML('afterend',centerNotices())
+ setupMonth()
+ if($('.tdList')){
+  setupDay(previous)
+  for(const [id,v] of names){
+   const input=document.getElementById(id)
+   if(!input)continue
+   if(input.value!==v)input.value=v
+   showMatches(input.form)
+  }
+ }
  if(page==='dash'){
   header.append($('.dashhead>.actions'))
   $('.dashhead').remove()
@@ -631,13 +644,146 @@ function timeline(dash=false){
  let header=dash?(date===S.now.date?'오늘의 시간표':label(date)+' 시간표'):'수업 일정'
  return card(header,'<div class="scheduleTools">'+dateNav()+actions(admin()?select('','teacher',[[0,'전체 트레이너'],...users('trainer').map(v=>[v.id,v.name])],picked):'',week?'':'<span class="legend">빈칸은 예약 가능 시간</span>')+'</div>'+(cols?grid:empty('트레이너를 먼저 등록하세요.')),dash?go('전체 시간표','schedule','plain','cal'):admin()?btn('대리 예약','reserve','','primary','plus'):btn('근무·식사 설정','plan',I.id,'','settings'),'board')
 }
-let spanDays=2, jumpMinute=null
+let spanDays=0, jumpMinute=null
 const ended=b=>b.date<S.now.date||b.date===S.now.date&&b.end<=S.now.min
 const started=b=>b.date<S.now.date||b.date===S.now.date&&b.start<=S.now.min
 const awaiting=b=>b.status==='예약'&&ended(b)
 const statusText=b=>awaiting(b)?member()?'완료 대기':'회원 확인 대기':b.status==='예약'&&started(b)?'수업 중':b.status
 
+// The month shows one marker per booking. A date opens its half-hour sheet.
+let monthObserver
+function trainerMonth(){
+ const first=date.slice(0,8)+'01',next=offsetMonth(first,1)
+ const begin=day(first,-dow(first)),weeks=Math.ceil((dow(first)+Number(day(next,-1).slice(-2)))/7)
+ const bookings=new Map()
+ for(const b of S.bookings){
+  if(b.trainer!==I.id||!active(b))continue
+  if(!bookings.has(b.date))bookings.set(b.date,[])
+  bookings.get(b.date).push(b)
+ }
+ let cells=''
+ for(let i=0;i<weeks*7;i++){
+  const d=day(begin,i),list=bookings.get(d)||[],today=d===S.now.date
+  const events=list.map(b=>'<span class="tmTag c'+b.member%4+'" title="'+time(b.start)+' '+name(b.member)+'"><time>'+time(b.start)+'</time>'+name(b.member)+'</span>').join('')
+  cells+='<button type="button" class="tmCell'+(d<first||d>=next?' tmOut':'')+'" data-act="openDay" data-arg="'+d+'" aria-label="'+full(d)+' · 수업 '+list.length+'건" '+(today?'aria-current="date"':'')+'><b>'+Number(d.slice(-2))+'</b><span class="tmEvents">'+events+'<span class="tmMore" hidden></span></span></button>'
+ }
+ return '<section class="tcBoard tmBoard"><div class="tcTools">'+dateNav(false)+'</div><div class="tmWeek">'+daysText.map(w=>'<span>'+w+'</span>').join('')+'</div><div class="tmGrid" style="--weeks:'+weeks+'">'+cells+'</div></section>'
+}
+function fitMonth(){
+ const grid=$('.tmGrid')
+ if(!grid)return
+ const rows=grid.querySelectorAll('.tmEvents'),height=rows[0].clientHeight
+ const size=parseFloat(getComputedStyle(grid).getPropertyValue('--tagHeight'))
+ const limit=Math.max(1,Math.floor((height+2)/(size+2)))
+ for(const row of rows){
+  const more=row.lastElementChild,n=row.childElementCount-1,visible=n>limit?limit-1:n
+  for(let i=0;i<n;i++)row.children[i].hidden=i>=visible
+  more.hidden=visible===n
+  if(!more.hidden)more.textContent=visible?'+'+(n-visible):n+'건'
+ }
+}
+function setupMonth(){
+ monthObserver?.disconnect()
+ const grid=$('.tmGrid')
+ if(!grid)return
+ fitMonth()
+ monthObserver=new ResizeObserver(fitMonth)
+ monthObserver.observe(grid)
+ let touch
+ grid.addEventListener('touchstart',ev=>{touch=ev.touches.length===1?ev.touches[0]:null},{passive:true})
+ grid.addEventListener('touchend',ev=>{
+  if(!touch||ev.touches.length)return
+  const dx=ev.changedTouches[0].clientX-touch.clientX,dy=ev.changedTouches[0].clientY-touch.clientY
+  if(Math.abs(dx)>60&&Math.abs(dx)>2*Math.abs(dy))changeMonthView(dx<0?1:-1)
+ },{passive:true})
+}
+
+function trainerDay(){
+ const c=S.cfg,d=date,weekend=[0,6].includes(dow(d)),rest=blocks(c,I,d)
+ const lessons=S.bookings.filter(b=>b.trainer===I.id&&b.date===d&&active(b))
+ const from=30*Math.floor(Math.min(weekend?c.weekendStart??c.start:c.start,...lessons.map(b=>b.start))/30)
+ const to=30*Math.ceil(Math.max(weekend?c.weekendEnd??c.end:c.end,...lessons.map(b=>b.end))/30)
+ const isToday=d===S.now.date
+ let rows=''
+ for(let s=from;s<to;s+=30){
+  const busy=lessons.filter(b=>overlap(s,s+30,b.start,b.end))
+  const block=rest.find(([a,b])=>overlap(s,s+30,a,b))
+  const locked=!c.booking?'접수 중지':d<S.now.date||isToday&&s<S.now.min?'지난 시간':d>day(S.now.date,c.window)?'예약 기간 전':''
+  let cell=''
+  if(busy.length){
+   cell=busy.map(b=>{
+    const joined=b.start%30===0&&b.end-b.start===60
+    if(joined&&s>b.start)return ''
+    return '<button type="button" class="tdClass c'+b.member%4+(joined?' tdDouble':'')+'" data-act="booking" data-arg="'+b.id+'"><b>'+name(b.member)+'</b><small>'+time(b.start)+' – '+time(b.end)+'</small><span>'+statusText(b)+'</span></button>'
+   }).join('')
+  }else if(block||locked){
+   cell='<span class="tdClosed">'+(block?block[2]:locked)+'</span>'
+  }else{
+   cell='<form class="tdQuick" id="slot-'+d+'-'+s+'" data-day="'+d+'" data-minute="'+s+'"><input id="person-'+d+'-'+s+'" aria-label="'+time(s)+' 담당 회원 이름" placeholder="회원 이름" enterkeyhint="done" autocomplete="off" maxlength="30"><button type="submit" aria-label="'+time(s)+' 수업 등록">'+ic('plus',16)+'등록</button><div class="tdMatches" aria-live="polite"></div></form>'
+  }
+  rows+='<div class="tdRow'+(isToday&&s<=S.now.min&&s+30>S.now.min?' tdCurrent':'')+'" data-time="'+s+'"><time>'+time(s)+'</time><div>'+cell+'</div></div>'
+ }
+ const tools=actions(btn('오늘','day',0,'small'),btn('','day',-1,'icon','prev'),btn('','day',1,'icon','next'))
+ return '<section class="tcBoard tdBoard"><div class="dateControls"><button type="button" class="monthSelect" data-act="span" data-arg="0" aria-label="월간 일정으로 돌아가기">'+ic('prev')+label(d)+'</button>'+tools+'</div><div class="tdList" data-day="'+d+'">'+rows+'</div></section>'
+}
+function setupDay(previous){
+ const list=$('.tdList')
+ if(!list)return
+ if(previous?.dataset.day===date&&jumpMinute==null)list.scrollTop=previous.top
+ else{
+  const target=jumpMinute??(date===S.now.date?S.now.min-60:0)
+  const row=Array.from(list.children).find(r=>+r.dataset.time>=target)||list.lastElementChild
+  if(row)list.scrollTop=row.querySelector('button,input,.tdClosed')?row.offsetTop:row.previousElementSibling?.offsetTop||0
+ }
+ jumpMinute=null
+}
+const cleanName=value=>value.trim().normalize('NFC').replace(/\s/g,'')
+function matchingTickets(form){
+ const q=cleanName(form.querySelector('input').value),s=+form.dataset.minute,d=form.dataset.day
+ if(!q||!S.cfg.booking)return []
+ return S.passes.filter(p=>{
+  const user=find(p.member)
+  return user?.trainer===I.id&&cleanName(user.name).includes(q)&&!needsHelp(p.member)&&
+   !check(S.cfg,I,p,d,s,1,S.bookings,S.now)
+ }).sort((a,b)=>a.expires.localeCompare(b.expires)||a.id-b.id)
+}
+function showMatches(form){
+ const box=form.querySelector('.tdMatches'),q=cleanName(form.querySelector('input').value)
+ if(!q){box.replaceChildren();return}
+ const matches=matchingTickets(form)
+ box.innerHTML=matches.length?matches.map(p=>'<button type="button" data-ticket="'+p.id+'"><b>'+name(p.member)+'</b><small>회원 #'+p.member+' · 수업권 #'+p.id+' · '+p.left+'회</small>'+ic('plus',16)+'</button>').join(''):'<small>예약 가능한 담당 회원이 없습니다. 이름과 수업권을 확인하세요.</small>'
+}
+async function saveSlot(form,ticket){
+ if(!trainer()||form.dataset.saving||form.dataset.day!==date)return
+ const input=form.querySelector('input'),q=cleanName(input.value)
+ if(!q){input.focus();return}
+ const matches=matchingTickets(form).filter(p=>ticket?p.id===ticket:cleanName(find(p.member).name)===q)
+ if(matches.length!==1){
+  showMatches(form)
+  toast(matches.length?'사용할 회원과 수업권을 선택하세요.':'담당 회원의 전체 이름을 입력하거나 목록에서 선택하세요.')
+  return
+ }
+ const p=matches[0],s=+form.dataset.minute,d=form.dataset.day,who=find(p.member).name,session=token
+ form.dataset.saving='1';input.readOnly=true
+ try{
+  await send('book',{id:0,member:p.member,expectedTrainer:I.id,pass:p.id,date:d,start:s,n:1},form.dataset.key||=requestKey())
+  if(session!==token)return
+  input.blur()
+  form.reset()
+  await refresh()
+  toast(time(s)+' '+who+' 회원 수업을 등록했습니다.')
+ }catch(ex){err(ex)}
+ finally{delete form.dataset.saving;input.readOnly=false}
+}
+app.addEventListener('click',ev=>{
+ const choice=ev.target.closest('.tdMatches [data-ticket]')
+ if(choice)saveSlot(choice.form,+choice.dataset.ticket)
+})
+
+
 function trainerBoard(){
+ if(spanDays===0)return trainerMonth()
+ if(spanDays===1)return trainerDay()
  const days=Array.from({length:spanDays},(_,i)=>day(date,i)),c=S.cfg
  const classes=S.bookings.filter(b=>days.includes(b.date)&&b.trainer===I.id)
  const shown=classes.filter(active)
@@ -711,7 +857,7 @@ function classForm(d,start,old){
    if(!p||!o.start||!slots(p,o.date,n,old).includes(s))throw Error('예약 가능한 시간을 다시 선택하세요.')
    await send('book',{member:p.member,expectedTrainer:I.id,pass:p.id,date:o.date,start:s,n,id:old?.id||0,version:old?.version},key)
    if(o.date<date||o.date>=day(date,spanDays))date=o.date
-   jumpMinute=s-66;filter=''
+   jumpMinute=spanDays?s-60:null;filter=''
    return label(o.date)+' '+time(s)+' 수업을 저장했습니다.'
   },old?'변경 확정':'수업 등록')
  const f=$('#edit'),fields=f.elements,clock=fields.start,submit=f.querySelector('[type=submit]')
@@ -719,7 +865,7 @@ function classForm(d,start,old){
  function update(ev){
   if(ev?.target===clock)preferred=clock.value===''?-1:+clock.value
   const p=passes.find(p=>p.id===+fields.ticket.value),n=+fields.lengthChoice.value,when=fields.date.value
-  const times=p&&when&&fields.date.validity.valid?slots(p,when,n,old):[]
+  const times=p&&when&&fields.date.validity.valid?slots(p,when,n,old).filter(m=>m%30===0||old?.start===m):[]
   const pick=preferred??times[0]
   const available=times.includes(pick)
   const hint=!p?'회원 선택 후 확인':!times.length?'가능 시간 없음':'시간 선택'
@@ -1660,7 +1806,8 @@ async function act(a,arg){
   const b=byId(id)
   return open('센터 사정으로 취소',row(name(b.member)+' · '+b.date,time(b.start)+' 수업 · '+b.n+'회 전액 반환')+'<p>지각 취소 차감과 강사 급여가 발생하지 않습니다.</p>'+area('취소 사유','why','',true),(o,_,key)=>send('cancel',{id,version:b.version,waive:true,why:o.why},key),'회차 반환 및 취소')
  }
- case 'span':spanDays=id;break
+ case 'openDay':date=arg;spanDays=1;jumpMinute=null;window.scrollTo(0,0);break
+ case 'span':spanDays=id;jumpMinute=null;window.scrollTo(0,0);break
  case 'addClass':{
   const [d,s]=arg?arg.split(','):[date,null]
   return classForm(d,s===null?null:+s)
@@ -1719,8 +1866,8 @@ async function act(a,arg){
   else{page='finance';filter=arg==='profit'?'':arg}
   break
  case 'expiring':return open('7일 이내 만료',expiring().map(p=>row(name(p.member),p.kind+' '+p.expires,ic('next'),'member',p.member)).join('')||empty('만료 예정 없음'))
- case 'day':if(trainer()&&page==='schedule'&&!id){date=S.now.date;jumpMinute=Math.floor(S.now.min/60)*60-66;modal.close();render();return}return chooseDay(id?day(date,id):S.now.date)
- case 'date':return chooseDay(arg)
+ case 'day':if(trainer()&&page==='schedule'&&spanDays===0&&id)return changeMonthView(id);if(trainer()&&page==='schedule'&&!id){date=S.now.date;jumpMinute=Math.floor(S.now.min/60)*60-66;modal.close();render();return}return chooseDay(id?day(date,id):S.now.date)
+ case 'date':if(trainer()&&page==='schedule'){spanDays=1;date=arg;jumpMinute=null;modal.close();render();return}return chooseDay(arg)
  case 'week':week=!!id;break
  case 'filter':filter=arg;break
  case 'member':focus=id;page='members';modal.close();break
@@ -1804,9 +1951,10 @@ app.onchange=async ev=>{
  else return
  render()
 }
-app.oninput=ev=>{if(ev.target.id==='search')search();if(ev.target.id==='threadFind')filterThreads()}
+app.oninput=ev=>{if(ev.target.closest('.tdQuick')){delete ev.target.form.dataset.key;showMatches(ev.target.form);return}if(ev.target.id==='search')search();if(ev.target.id==='threadFind')filterThreads()}
 app.onsubmit=async ev=>{
- ev.preventDefault();let f=ev.target,btn=f.querySelector('button');if(btn.disabled)return;btn.disabled=true
+ ev.preventDefault();if(ev.target.matches('.tdQuick'))return saveSlot(ev.target)
+ let f=ev.target,btn=f.querySelector('button');if(btn.disabled)return;btn.disabled=true
  try{
   if(f.id==='activate'){
     const {login:account,newPw,repeat,code}=Object.fromEntries(new FormData(f))
