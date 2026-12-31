@@ -206,7 +206,7 @@ modal.onsubmit=async ev=>{
   const data=new FormData(form),o=Object.fromEntries(data)
   for(let el of form.querySelectorAll('input[type=number]'))o[el.name]=el.value===''?null:+el.value
   for(let el of form.querySelectorAll('input[type=checkbox]'))o[el.name]=el.checked
-  if(o.photo)o.photo=await upload(o.photo)
+  if(o.photo)o.photo=o.photo.size&&form.querySelector('[name=at]')?(await prepareMeal(o.photo,o.date,false,kst(Date.now()))).photo:await upload(o.photo)
   let key=form.dataset.key||=requestKey()
   let result=await dialogAction(o,data,key)
   if(result===false)return
@@ -266,6 +266,7 @@ async function watch(){
  }
 }
 function exit(redraw=true){
+ mealJobs.clear();mealDrafts.clear()
  spanDays=0;jumpMinute=null;monthObserver?.disconnect()
  observing=null
  periodFilter=-1;collapsed=false
@@ -589,7 +590,7 @@ function monthControl(){
 }
 function chipsInForm(){
  for(const select of modal.querySelectorAll('select:not([hidden])')){
-  if(!['meal','method','reason','result','done','status','kind','outcome','trainer','amount','preferred'].includes(select.name)||select.length<2||select.length>5)continue
+  if(!['method','reason','result','done','status','kind','outcome','trainer','amount','preferred'].includes(select.name)||select.length<2||select.length>5)continue
   const wrapper=document.createElement('div');wrapper.className='optionGroup'
   const label=select.closest('label')
   if(label.parentElement.classList.contains('duo')){
@@ -1384,7 +1385,7 @@ function exercisesOf(l){
  return [{...z,title:z.title||'개인 운동'}]
 }
 const diaryLogs=(m,d)=>S.logs.filter(l=>l.kind==='운동'&&l.member===m&&(!d||l.date===d))
-const diaryTitle=l=>l.kind==='운동'?(exercisesOf(l).map(v=>v.title).join(' · ')||'운동일지'):l.details.title||l.details.meal||l.kind
+const diaryTitle=l=>l.kind==='운동'?(exercisesOf(l).map(v=>v.title).join(' · ')||'운동일지'):l.kind==='식단'?[l.details.at,l.details.food||'식단 사진'].filter(Boolean).join(' · '):l.details.title||l.kind
 function exerciseRow(z={}){
  const stats=Object.entries(liftFields).map(([n,t])=>field(t,n,z[n],'number','min="0" max="10000" step="any" inputmode="'+(['kg','duration'].includes(n)?'decimal':'numeric')+'" placeholder="–"')).join('')
  return '<section class="liftEntry">'+(z.duration!=null?'<input type="hidden" name="duration" value="'+e(z.duration)+'">':'')+'<div class="liftHead"><b></b><input type="text" name="title" maxlength="80" autocomplete="off" placeholder="운동명 입력" value="'+e(z.title)+'"><button type="button" class="plain" data-remove>삭제</button></div><div class="liftStats">'+stats+'</div><details '+(z.note?'open':'')+'><summary>종목 메모</summary><input aria-label="종목 메모" name="note" maxlength="300" placeholder="예) 마지막 세트는 8회" value="'+e(z.note)+'"></details></section>'
@@ -1518,11 +1519,13 @@ async function reviewWorkout(arg){
 
 function logs(m,d,k){
  let list=S.logs.filter(l=>l.member===m&&(!d||l.date===d)&&(!k||l.kind===k))
+ list.sort((a,b)=>b.date.localeCompare(a.date)||(b.details.at||'').localeCompare(a.details.at||'')||b.id-a.id)
  return list.map(l=>{
   if(l.kind==='운동')return diaryRecord(l)
   let z=l.details,values=Object.keys(units).filter(n=>z[n]!=null).map(n=>(measure[n]||'')+' '+z[n]+units[n])
   let feedback=S.msgs.filter(x=>x.log===l.id)
-  return '<div class="record">'+row(e(z.title||z.meal||l.kind)+' '+(z.done?badge('완료'):''),l.date+' · '+l.kind+'<br>'+values.join(' · ')+' '+e(z.memo),member()?btn('수정','editlog',l.id,'small'):btn('답장','reply',l.id,'small','chat'))+pic(l.photo)+feedback.map(x=>'<p>코치 · '+e(x.body)+pic(x.photo)+'</p>').join('')+'</div>'
+  if(l.kind==='식단')return mealRecord(l,feedback)
+  return '<div class="record">'+row(e(z.title||l.kind)+' '+(z.done?badge('완료'):''),l.date+' · '+l.kind+'<br>'+values.join(' · ')+' '+e(z.memo),member()?btn('수정','editlog',l.id,'small'):btn('답장','reply',l.id,'small','chat'))+pic(l.photo)+feedback.map(x=>'<p>코치 · '+e(x.body)+pic(x.photo)+'</p>').join('')+'</div>'
  }).join('')||empty('등록된 기록이 없습니다.')
 }
 function bodyChart(m){
@@ -1536,7 +1539,134 @@ function bodyChart(m){
 }
 let recordDay=false
 const recordLabels={'운동':'운동일지','식단':'식단 기록','인바디':'인바디'}
-const meals=['아침','점심','저녁','간식']
+// One meal = one dated entry. Raw images and EXIF do not leave the device.
+const mealJobs=new Map(),mealDrafts=new Map()
+const kst=ms=>new Date(ms+32400000).toISOString().slice(0,16).replace('T',' ')
+function mealPhotoClock(buffer){
+ try{
+  const v=new DataView(buffer)
+  if(v.getUint16(0)!==0xffd8)return
+  for(let q=2;q+12<v.byteLength;){
+   const type=v.getUint16(q),len=v.getUint16(q+2)
+   if(type===0xffda||len<2)break
+   if(type!==0xffe1||v.getUint32(q+4)!==0x45786966){q+=2+len;continue}
+   const base=q+10,le=v.getUint16(base)===0x4949,u=i=>v.getUint16(base+i,le),w=i=>v.getUint32(base+i,le)
+   function tag(start,id){for(let i=0;i<Math.min(1024,u(start));i++){let a=start+2+i*12;if(u(a)===id)return w(a+8)}}
+   const exif=tag(w(4),0x8769)
+   if(!exif)return
+   const str=(tagId,n)=>{const pos=tag(exif,tagId);return pos?String.fromCharCode(...new Uint8Array(buffer,base+pos,n)):''}
+   const raw=str(0x9003,19),off=str(0x9011,6)
+   if(!/^20\d\d:\d\d:\d\d ([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(raw))return
+   const ts=Date.parse(raw.slice(0,10).replaceAll(':','-')+'T'+raw.slice(11)+(/^[+-]\d\d:\d\d$/.test(off)?off:'+09:00'))
+   if(Number.isFinite(ts))return kst(ts)
+  }
+ }catch{}
+}
+async function mealImage(src){
+ const img=new Image()
+ img.src=src
+ try{await img.decode()}catch{throw Error('사진을 읽을 수 없습니다. JPG 또는 PNG 사진을 선택하세요.')}
+ return img
+}
+async function prepareMeal(file,day,camera,now){
+ if(!file?.size||file.size>45000000)throw Error('45MB 이하 사진을 선택하세요.')
+ const exif=mealPhotoClock(await file.slice(0,262144).arrayBuffer())
+ const modified=file.lastModified>0?kst(file.lastModified):''
+ const useExif=!!exif,useFile=!useExif&&!camera&&modified.startsWith(day)
+ const at=(useExif?exif:useFile?modified:now).slice(-5)
+ const source=useExif?'촬영':useFile?'사진':camera?'촬영':'기록'
+ const url=URL.createObjectURL(file)
+ try{
+  const img=await mealImage(url),canvas=document.createElement('canvas')
+  const ratio=Math.min(1,1440/Math.max(img.naturalWidth,img.naturalHeight))
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio))
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height)
+  const photo=canvas.toDataURL('image/jpeg',.85)
+  if(!photo.startsWith('data:image/jpeg;base64,')||photo.length>5500000)throw Error('사진을 변환하지 못했습니다. 다른 사진을 선택하세요.')
+  return {photo,at,source}
+ }finally{URL.revokeObjectURL(url)}
+}
+function mealBox(){
+ const draft=mealDrafts.get(date)
+ const pick=(camera,txt)=>'<label class="mealPick'+(camera?' snap':'')+'">'+(camera?'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h4l2-3h4l2 3h4q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>':ic('photo'))+txt+'<input type="file" data-meal="'+(camera?'camera':'album')+'" accept="image/*" '+(camera?'capture="environment"':'')+' aria-label="'+txt+'"></label>'
+ return '<div class="mealCapture" data-date="'+date+'"><div class="mealHead"><b>사진으로 기록</b>'+btn('직접 입력','log','식단','small','edit')+'</div>'+
+ (draft?'<div class="mealDraft" role="status">'+(draft.photo?'<img src="'+draft.photo+'" alt="저장할 식단">':'')+'<div>'+e(draft.error||'식단 저장 중…')+(draft.error?actions(btn('다시 저장','mealRetry',date,'small'),btn('닫기','dropMeal',date,'small')):'')+'</div></div>':'<div class="mealButtons">'+pick(true,'사진 찍기')+pick(false,'앨범 선택')+'</div>')+
+ '<p>사진을 선택하면 이 날짜에 시각과 함께 바로 저장됩니다. 음식 이름은 기기에서 분석하며 수정할 수 있어요.</p><small>첫 분석 시 인식 파일 약 33MB를 내려받습니다.</small></div>'
+}
+function mealStamp(l){
+ return '<time class="mealStamp">'+ic('clock',15)+e(l.date.replaceAll('-','.'))+' '+e(l.details.at||'시각 미기록')+'</time>'
+}
+function mealRecord(l,feedback){
+ const z=l.details,j=mealJobs.get(l.id)
+ const mine=member(),can=mine&&S.healthConsent&&S.cfg.recording
+ const status=j?.working?'음식 분석 중…':j?.error||'음식 이름을 확인해 주세요'
+ const name=z.food||(!l.photo?'식단 메모':mine?status:'식단 사진')
+ const retry=can&&l.photo&&!z.food&&!j?.working
+ const mark=z.auto?'<span class="mealAuto">AI 추정</span>':''
+ const options=retry&&j?.choices?.length?'<div class="mealChoices">'+j.choices.map((v,i)=>btn(v,'mealChoice',l.id+','+i,'small')).join('')+'</div>':''
+ return '<article class="record mealEntry" data-entry="'+l.id+'">'+
+ (l.photo?'<div class="mealFrame">'+pic(l.photo)+mealStamp(l)+'</div>':mealStamp(l))+
+ '<div class="mealInfo"><div class="mealHead"><div><b>'+e(name)+'</b> '+mark+'</div>'+(mine?btn('수정','editlog',l.id,'small','edit'):btn('답장','reply',l.id,'small','chat'))+'</div>'+
+ (z.at?'<small>'+e(({'사진':'파일 시각','기록':'기록 시각','촬영':'촬영 시각','직접':'직접 입력'})[z.source]||'기록 시각')+' · 서울 기준</small>':'')+
+ (z.memo?'<p>'+e(z.memo)+'</p>':'')+options+(retry?btn('다시 분석','mealAnalyze',l.id,'small'):'')+
+ feedback.map(x=>'<p class="mealReply">담당 트레이너 · '+e(x.body)+pic(x.photo)+'</p>').join('')+'</div></article>'
+}
+const mealRepaint=()=>{if(S&&member()&&page==='records'&&view==='식단'&&!modal.open)render(true)}
+async function mealSend(action,data,session,key=requestKey()){
+ for(let i=0;i<3;i++){
+  if(!session||token!==session)throw Error('로그인 상태를 확인하세요.')
+  try{return await api('/api',{...data,action,key},session)}
+  catch(ex){if(i===2||!ex.message.includes('다른 변경이 먼저'))throw ex;await new Promise(r=>setTimeout(r,240*(i+1)))}
+ }
+}
+async function saveMeal(d,file,camera){
+ if(!member()||!S.healthConsent||!S.cfg.recording)return
+ let draft=mealDrafts.get(d)
+ if(draft?.saving||file&&draft)return
+ const session=token
+ if(file){draft={key:requestKey(),file,camera,now:kst(Date.now())};mealDrafts.set(d,draft)}
+ if(!draft)return
+ draft.saving=true;draft.error='';mealRepaint()
+ try{
+  if(!draft.photo)Object.assign(draft,await prepareMeal(draft.file,d,draft.camera,draft.now))
+  const {photo,at,source}=draft
+  const result=await mealSend('log',{kind:'식단',date:d,photo,details:{at,source,food:'',memo:''}},session,draft.key)
+  if(token!==session)return
+  mealDrafts.delete(d)
+  mealJobs.set(result.id,{working:true})
+  toast(d+' '+at+' · 식단 저장 완료')
+  await refresh(false).catch(()=>{})
+  const l=S?.logs?.find(l=>l.id===result.id)
+  if(l&&session===token)await analyzeMeal(l,photo)
+  else {mealJobs.delete(result.id);mealRepaint()}
+ }catch(ex){
+  if(session!==token)return
+  draft.error=ex.message==='Failed to fetch'?'연결을 확인한 뒤 다시 저장하세요.':ex.message;draft.saving=false;mealRepaint();toast(draft.error)
+ }
+}
+async function analyzeMeal(l,photo,choice){
+ if(!member()||!l?.photo||l.kind!=='식단'||l.details.food||!S.healthConsent||!S.cfg.recording)return
+ const session=token,job={working:true}
+ mealJobs.set(l.id,job);mealRepaint()
+ try{
+  let food=choice
+  if(!food){
+   const data=photo||urls.get(String(l.photo))||(await api('/photo/'+l.photo)).data
+   const [model,img]=await Promise.all([import('./dish.mjs?v=260'),mealImage(data)])
+   if(session!==token||!S?.healthConsent)return
+   const out=model.decide(await model.classify(img))
+   food=out.food;job.choices=out.choices
+   if(!food){job.error=out.choices.length?'음식을 골라 주세요':'음식 이름을 직접 입력해 주세요';return}
+  }
+  if(session!==token||!S?.healthConsent)return
+  const result=await mealSend('mealAI',{id:l.id,photo:l.photo,version:l.details.version||0,food,choice:!!choice},session)
+  if(session!==token)return
+  if(!result.skipped)toast('음식 이름 저장 · '+food)
+  await refresh(false)
+ }catch(ex){job.error='사진 저장됨 · 분석을 마치지 못했어요'}
+ finally{job.working=false;if(session===token)mealRepaint()}
+}
+
 function recordMonth(k){
  const grouped=new Map()
  for(const l of S.logs){
@@ -1547,10 +1677,10 @@ function recordMonth(k){
    const items=exercisesOf(l)
    if(!items.length)tags.push({text:z.done?'완료':'메모',color:0})
    for(const item of items)tags.push({text:item.title,color:tags.length%4})
-  }else if(k==='식단')tags.push({text:z.meal,color:Math.max(0,meals.indexOf(z.meal))})
+  }else if(k==='식단')tags.push({text:z.at||'사진',color:0})
   else tags.push({text:z.weight+'kg',color:2})
  }
- if(k==='식단')for(const list of grouped.values())list.sort((a,b)=>a.color-b.color)
+ if(k==='식단')for(const list of grouped.values())list.sort((a,b)=>a.text.localeCompare(b.text))
  return calendarBoard(grouped,t=>'<span class="tmTag c'+t.color+'" title="'+e(t.text)+'">'+e(t.text)+'</span>',k)
 }
 function recordFields(k){
@@ -1561,11 +1691,6 @@ function recordFields(k){
  const submit='<button type="submit" class="primary">'+ic('plus',16)+'등록</button>'
  const memo='<textarea rows="2" name="memo" aria-label="메모" maxlength="1000" placeholder="'+(k==='식단'?'먹은 음식을 입력하세요':'측정 메모 (선택)')+'"></textarea>'
  const tools='<div class="rcActions">'+file+submit+'</div>'
- if(k==='식단'){
-  const taken=S.logs.filter(l=>l.member===I.id&&l.date===date&&l.kind===k).map(l=>l.details.meal)
-  const next=meals.find(m=>!taken.includes(m))||'간식'
-  return '<div class="rcMeals">'+meals.map(m=>'<label><input type="radio" name="meal" value="'+m+'" '+(next===m?'checked':'')+'><span>'+m+'</span></label>').join('')+'</div>'+memo+tools
- }
  return '<div class="rcNumbers">'+Object.entries(measure).map(([n,t])=>field(t+'('+units[n]+')',n,'','number','min="0" max="'+(n==='fat'?100:10000)+'" required step="any" inputmode="decimal" placeholder="–"')).join('')+'</div>'+memo+tools
 }
 function recordsPage(){
@@ -1574,7 +1699,7 @@ function recordsPage(){
  const controls=actions(btn('오늘','day',0,'small'),btn('','day',-1,'icon','prev',date<='2000-01-01'),btn('','day',1,'icon','next',date>=S.now.date))
  const top='<div class="dateControls"><button type="button" class="monthSelect" data-act="recordMonth" aria-label="월간 기록으로 돌아가기">'+ic('prev')+label(date)+'</button>'+controls+'</div>'
  const canWrite=S.cfg.recording&&(!info.hosted||S.healthConsent)
- const form=canWrite?'<form class="rcForm" id="rc'+categories.indexOf(k)+'-'+date+'" data-kind="'+k+'" data-date="'+date+'">'+recordFields(k)+'</form>':
+ const form=canWrite?k==='식단'?mealBox():'<form class="rcForm" id="rc'+categories.indexOf(k)+'-'+date+'" data-kind="'+k+'" data-date="'+date+'">'+recordFields(k)+'</form>':
   '<div class="rcForm">'+(S.cfg.recording?btn('건강 기록 이용 동의','healthChoice','','primary'):empty('기록 입력이 일시 중지되었습니다.'))+'</div>'
  const extra=k==='운동'&&canWrite&&!diaryLogs(I.id,date).length?btn('상세 입력','log',k,'small','edit'):''
  return '<section class="tcBoard rcBoard">'+top+form+'</section>'+
@@ -1598,10 +1723,7 @@ async function saveRecord(form){
    await send('workout',{id:log?.id,version:prior?.version||0,date:d,exercises,done:prior?.done??true,memo:prior?.memo||''},key)
   }else{
    const details={memo:data.get('memo').trim()}
-   if(k==='식단'){
-    details.meal=data.get('meal')
-    if(!details.memo&&!data.get('photo')?.size)throw Error('식단 내용을 입력하거나 사진을 첨부하세요.')
-   }else for(const n of Object.keys(measure))details[n]=Number(data.get(n))
+   for(const n of Object.keys(measure))details[n]=Number(data.get(n))
    const photo=await upload(data.get('photo'))
    if(session!==token||!form.isConnected)return
    await send('log',{kind:k,date:d,details,photo},key)
@@ -1621,7 +1743,27 @@ function logForm(k,l){
  if(k==='운동')return diaryEditor(l)
  let z=l?.details||{},html=field('기록일','date',l?.date||(page==='records'?date:S.now.date),'date','required max="'+S.now.date+'"')
 
- if(k==='식단')html+=select('식사','meal',meals,z.meal)
+ if(k==='식단'){
+  const orig=z.at||kst(Date.now()).slice(-5)
+  html+=field('시각 · 서울 기준','at',orig,'time','required')+field('음식 이름','food',z.food||'','text','maxlength="90" placeholder="예) 닭가슴살, 현미밥, 샐러드"')+area('메모 (선택)','memo',z.memo)
+  if(l?.photo)html+=pic(l.photo)
+  if(l)html+='<label>사진 교체 (선택)<input type="file" name="photo" accept="image/*"></label>'
+  return open(l?'식단 수정':'식단 직접 입력',html,async({date:d,photo,food,memo,at},_,key)=>{
+   const replacing=!!photo
+   if(replacing&&z.auto&&food===z.food)food=''
+   if(!food.trim()&&!memo.trim()&&!photo&&!l?.photo)throw Error('음식 이름 또는 메모를 입력하세요.')
+   const session=token
+   await mealSend('log',{id:l?.id,kind:k,date:d,version:z.version||0,foodBefore:!!z.food,details:{at,food,memo,source:z.at===at&&d===l?.date?z.source||'직접':'직접'},photo},session,key)
+   if(session!==token)return
+   if(page==='records')date=d
+   if(l)mealJobs.delete(l.id)
+   if(replacing&&!food.trim()){
+    await refresh(false)
+    const current=S?.logs.find(v=>v.id===l.id)
+    if(current&&token===session)void analyzeMeal(current,photo)
+   }
+  })
+ }
  if(k==='인바디')html+=Object.entries(measure).map(([n,t])=>field(t+'('+units[n]+')',n,z[n],'number','required min="0" step="any"')).join('')
  open(k+' 기록',html+area('메모','memo',z.memo)+uploadField,async({date:d,photo,...details},_,key)=>{await send('log',{id:l?.id,kind:k,date:d,details,photo},key);if(page==='records')date=d})
 }
@@ -1713,7 +1855,7 @@ function healthChoice(next){
  const enabled=S.healthConsent
  open('건강 기록 이용 동의',policyLinks()+
  '<p>운동 지도를 위해 운동일지, 식단, 체중, 골격근량, 체지방률, 사진과 메모를 저장합니다. 본인과 현재 담당 트레이너가 확인하며 담당 변경 시 새 트레이너가 기존 기록을 봅니다.</p>'+
- '<p>선택 사항입니다. 동의하지 않아도 수업 확인과 문의를 이용할 수 있습니다. 철회하면 새 기록 입력과 트레이너 열람이 중단됩니다. 저장한 자료는 본인이 계속 볼 수 있으며 삭제는 별도로 요청하세요. 보유 기간은 개인정보 처리방침에서 확인할 수 있습니다.</p>',
+ '<p>선택 사항입니다. 동의하지 않아도 수업 확인과 문의를 이용할 수 있습니다. 철회하면 새 기록 입력과 트레이너 열람이 중단됩니다. 저장한 자료는 본인이 계속 볼 수 있으며 삭제는 별도로 요청하세요. 식단 사진을 선택하면 바로 저장되고 기기에서 음식 이름을 추정합니다. 저장 기간은 개인정보 처리방침에서 확인할 수 있습니다.</p>',
  async(_,__,key)=>{
   await send('healthChoice',{accepted:!enabled},key)
   if(!enabled&&next){await refresh();if(S.healthConsent){next();return false}}
@@ -2099,9 +2241,13 @@ async function act(a,arg){
  case 'pending':if(trainer())return quickList('확인할 운동일지',S.logs.filter(l=>l.kind==='운동'&&!l.reviewed).map(l=>qi(name(l.member)+' · '+l.date,e(diaryTitle(l)),btn('운동일지','diary',l.member))).join(''),'회원 이름 또는 운동명')
   return
  case 'reviewWorkout':return reviewWorkout(arg)
+ case 'mealRetry':return saveMeal(arg)
+ case 'dropMeal':mealDrafts.delete(arg);break
+ case 'mealAnalyze':return analyzeMeal(S.logs.find(l=>l.id===id))
+ case 'mealChoice':{const [log,index]=arg.split(',').map(Number);const value=mealJobs.get(log)?.choices?.[index];if(value)return analyzeMeal(S.logs.find(l=>l.id===log),null,value);return}
  case 'log':if(!S.cfg.recording)return toast('기록 입력을 일시 중지했습니다.');return logForm(arg)
  case 'editlog':{let l=S.logs.find(v=>v.id===id);return logForm(l.kind,l)}
- case 'photo':open('첨부 사진',pic(id));return photos()
+ case 'photo':{const m=S.logs.find(l=>l.kind==='식단'&&l.photo===id);open(m?.details.food||'첨부 사진',m?'<div class="mealFrame">'+pic(id)+mealStamp(m)+'</div>':pic(id));return photos()}
  case 'ledger':return ledger(arg)
  case 'refund':return ledger('환불',id)
  case 'settle':return settle(id)
@@ -2128,6 +2274,7 @@ document.onkeydown=ev=>{
  if(ev.key==='Enter'&&ev.target.matches('[role=button]'))ev.target.click()}
 app.onchange=async ev=>{
  let t=ev.target,v=t.value
+ if(t.matches('[data-meal]')){const file=t.files?.[0],d=t.closest('.mealCapture').dataset.date;t.value='';if(file)await saveMeal(d,file,t.dataset.meal==='camera');return}
  if(t.matches('.rcPhoto input')){t.previousElementSibling.textContent=t.files[0]?.name||'사진 첨부';return}
  if(t.id==='attach'){$('#filename').textContent=t.files[0]?.name||'';return}
  if(t.id==='month'&&v){month=v;return refresh().catch(err)}
@@ -2184,6 +2331,7 @@ window.addEventListener('online',()=>{
 })
 window.addEventListener('pageshow',ev=>{if(ev.persisted&&info?.hosted)location.reload()})
 init().catch(ex=>{if(!app.innerHTML)app.innerHTML=card('연결할 수 없습니다.',btn('다시 시도','retry'));err(ex)})
+
 
 
 

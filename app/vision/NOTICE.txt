@@ -1,0 +1,13 @@
+PT3 • On-device meal classification
+
+Google AIY Vision Classifier Food V1, TFLite model, Google
+https://www.kaggle.com/models/google/aiy/tfLite/vision-classifier-food-v1/1
+https://tfhub.dev/google/aiy/vision/classifier/food_V1/1
+Source mirror: https://github.com/second-state/wasmedge-quickjs/tree/fc5455234b20fcef77d0762fe447e63f710a716f/example_js/tensorflow_lite_demo/
+SHA-256: 03dd6d9129501f97be00775d9e17b5d9ad13be730149352adb8f4ca953b7a650
+
+MediaPipe Tasks Vision 0.10.32, Copyright The MediaPipe Authors
+https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.32
+https://github.com/google-ai-edge/mediapipe
+
+Apache License 2.0 (see LICENSE.txt). Model and WASM are distributed as numbered binary segments and reassembled byte-for-byte on device. Korean display names, result thresholds and integration by PT3. Predictions may be wrong, especially for mixed dishes and underrepresented cuisines. Not intended for allergen, nutrition or ingredient identification.
