@@ -1,0 +1,17 @@
+PT3 2.7 • 기기 내 식단 사진 분석
+사진에서 식기, 음료 용기 및 음식 위치를 찾고, 여러 영역의 추정값을 종합합니다.
+추정 결과는 실제 음식과 다를 수 있습니다. 메뉴명은 확인 후 수정할 수 있습니다.
+
+CLIP ViT-B/32 · OpenAI (MIT, LICENSE-CLIP.txt)
+https://github.com/openai/CLIP
+ONNX conversion from Xenova/clip-vit-base-patch32:
+https://huggingface.co/Xenova/clip-vit-base-patch32/tree/6b7c523703ae26e39be4b03774966f8571c7f523
+Quantized vision encoder and a fixed PT3 menu dictionary of normalized text embeddings.
+
+YOLOX Nano · Megvii-BaseDetection (Apache License 2.0, ../vision/LICENSE.txt)
+https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx
+COCO object detection for region proposals.
+
+ONNX Runtime Web 1.22.0 · Microsoft (MIT, LICENSE-ORT.txt and THIRD-PARTY-ORT.txt)
+https://github.com/microsoft/onnxruntime
+Numbered .bin files are split for transport. Original model and WebAssembly bytes are reassembled and verified before execution.
