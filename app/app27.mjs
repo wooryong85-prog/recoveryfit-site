@@ -1689,7 +1689,7 @@ function reviewMeal(l){
    const c=document.createElement('canvas');c.width=c.height=320
    c.getContext('2d').drawImage(photo,sx,sy,side,side,0,0,320,320)
    const img=await mealImage(c.toDataURL('image/jpeg',.92))
-   const model=await import('./dish27.mjs?v=270')
+   const model=await import('./dish27.mjs?v=271')
    const regions=await model.classify(img)
    if(hit!==seq||session!==token||!list.isConnected)return
    const picks=model.decide(regions).choices.slice(0,4)
@@ -1705,7 +1705,7 @@ async function analyzeMeal(l,photo,review=false){
  mealJobs.set(l.id,job);mealRepaint()
  try{
   const data=photo||urls.get(String(l.photo))||(await api('/photo/'+l.photo)).data
-  const [model,img]=await Promise.all([import('./dish27.mjs?v=270'),mealImage(data)])
+  const [model,img]=await Promise.all([import('./dish27.mjs?v=271'),mealImage(data)])
   if(session!==token||!S?.healthConsent||mealJobs.get(l.id)!==job)return
   const out=model.decide(await model.classify(img))
   if(session!==token||!S?.healthConsent||mealJobs.get(l.id)!==job)return

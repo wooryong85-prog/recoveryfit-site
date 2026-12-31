@@ -105,7 +105,12 @@ export function decide(regions){
   const solid=b.prob>.48&&s>.305&&gap>=.016&&lift>.019
   if(drink){
    if(vesselHit){
-    if(b.prob<.43||s<.291||gap<.011&&(b.prob<.72||support(n,0)<2)||gap<.007)continue
+    // JPEG compression can move close drink scores. Require agreement across
+    // vessel, wider view and full image before accepting a narrow margin.
+    const corroborated=b.prob>.77&&s>=.30&&gap>0&&!uncertain.has(n)&&
+     whole.scores.slice(0,4).some(([label,v])=>label===n&&v>=.265)&&
+     regions.some(r=>r!==b&&!vessel.has(r.type)&&r.type!=='whole'&&r.scores[0][0]===n&&r.scores[0][1]>.30&&r.scores[0][1]-r.scores[1][1]>.005)
+    if(!corroborated&&(b.prob<.43||s<.291||gap<.011&&(b.prob<.72||support(n,0)<2)||gap<.007))continue
     if(beverage(winner)&&dishes.has(winner)&&!regions.some(a=>a!==b&&vessel.has(a.type)&&a.prob>.44&&a.scores[0][0]===winner)&&lead>.016)continue
    }else if(bowl){
     if(support(n,0)<2||s<.30||gap<.012)continue
